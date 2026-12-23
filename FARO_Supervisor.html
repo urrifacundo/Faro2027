@@ -1528,10 +1528,31 @@ function vMapa() {
   else { const cs = todos().filter(h => prev(h) && ll(h) && enRango(h, S.a7, R)).map(ll); if (cs.length) MAPA.fitBounds(L.latLngBounds(cs).pad(0.05)); else MAPA.setView([-37.7, -57.6], 9); }
   setTimeout(() => MAPA && MAPA.invalidateSize(), 50);
 }
+// lectura básica para mandar por WhatsApp: cuántos hay, contra el año pasado, qué se disparó y qué llama la atención
+function lectura() {
+  const S = subas(), R = REF(), P = todos().filter(h => prev(h) && S.dv.includes(h.fc));
+  const cuenta = L => ({ ROBO: L.filter(h => h.cat === 'ROBO').length, HURTO: L.filter(h => h.cat === 'HURTO').length, MOTO: L.filter(h => h.cat === 'MOTO').length, otros: L.filter(h => !['ROBO', 'HURTO', 'MOTO'].includes(h.cat)).length, n: L.length });
+  const txtC = c => [c.ROBO && `${c.ROBO} robo${c.ROBO > 1 ? 's' : ''}`, c.HURTO && `${c.HURTO} hurto${c.HURTO > 1 ? 's' : ''}`, c.MOTO && `${c.MOTO} moto${c.MOTO > 1 ? 's' : ''}`, c.otros && `${c.otros} otro${c.otros > 1 ? 's' : ''}`].filter(Boolean).join(', ') || 'sin hechos';
+  const pct = (x, l) => l ? `${x >= l ? '+' : ''}${Math.round(100 * (x - l) / l)}%` : '';
+  const tot = cuenta(P), lamT = S.filas.reduce((a, f) => a + (f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam ?? 0), 0);
+  const L = [`*FARO · Lectura de la costa*`, `${S.nd < 7 ? `Del ${fmtF(S.dv[0])} al ${fmtF(R)} (${S.nd} días)` : `Últimos 7 días, al ${fmtF(R)}`}`, '',
+    `Total: ${tot.n} (${txtC(tot)})${lamT ? ` · ${S.hayY ? 'año pasado, mismos días' : 'lo habitual'}: ${Math.round(lamT)} (${pct(tot.n, lamT)})` : ''}.`, ''];
+  S.filas.forEach(f => { const c = cuenta(P.filter(h => h.p === f.p)); const lam = f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam; if (!c.n && !lam) return; L.push(`• ${nomP(f.p)}: ${txtC(c)}${lam != null ? ` (${S.hayY ? 'año pasado' : 'habitual'} ${Math.round(lam)})` : ''}`); });
+  const sube = alertas().filter(a => a.tipo === 'suba');
+  L.push('', '*Se disparó:*'); if (sube.length) sube.slice(0, 6).forEach(a => L.push(`• ${a.dep ? capW(a.dep) : nomP(a.p)}: ${a.catl.toLowerCase()} ${a.x} contra ${a.lam.toFixed(a.lam < 10 ? 1 : 0)} habituales${a.niv === 'rojo' ? ' ⚠️' : ''}`)); else L.push('• Nada fuera de lo normal.');
+  const llama = alertas().filter(a => a.tipo !== 'suba' && a.tipo !== 'persona' && a.prio <= 2).slice(0, 5);   // sin DNI en un texto que se reenvía
+  if (llama.length) { L.push('', '*Llama la atención:*'); llama.forEach(a => L.push('• ' + tituloAl(a))); }
+  L.push('', '_Uso interno. Lectura automática de las denuncias; el análisis lo hace el área._');
+  return L.join('\n');
+}
 function vInforme() {
   const R = REF(), A = alertas(), S = subas(), top = A.slice(0, 5);
   const celda = c => c.lam == null ? `<td class="c gris">${c.x}</td>` : `<td class="c ${c.niv}">${c.x}<small>hab. ${c.lam.toFixed(c.lam < 10 ? 1 : 0)}</small></td>`;
-  $('#v-informe').innerHTML = `<div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
+  const LT = lectura();
+  $('#v-informe').innerHTML = `<div class="noprint"><h1>Lectura rápida</h1><p class="hint">Texto listo para pegar en WhatsApp: cuántos hay, contra el año pasado, qué se disparó y qué llama la atención.</p>
+      <div class="card"><pre id="lect" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LT)}</pre></div>
+      <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe de una hoja</h1></div>
+    <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
     <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · ${S.nd < 7 ? `del ${fmtF(S.dv[0])} al ${fmtF(R)}` : 'últimos 7 días'} · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
     <h2>Alertas principales</h2>${top.length ? top.map(a => alHTML(a, false)).join('') : '<p class="hint">Sin alertas.</p>'}${A.length > top.length ? `<p class="hint">Hay ${A.length - top.length} alertas más en FARO.</p>` : ''}
@@ -1585,6 +1606,7 @@ function pedirClave() {
     $('form', d).onsubmit = async e => { e.preventDefault(); if (await sha($('#lkIn').value) === CLAVE_SHA) { try { sessionStorage.setItem('faro_sup_ok', CLAVE_SHA); } catch (x) {} d.remove(); ok(); } else { $('#lkMsg').textContent = 'Clave incorrecta.'; $('#lkIn').select(); } };
   });
 }
+document.addEventListener('click', e => { if (e.target && e.target.id === 'copLect') { const t = $('#lect').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Texto copiado.')).catch(() => { const r = document.createRange(); r.selectNodeContents($('#lect')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Seleccioné el texto: Ctrl+C para copiar.'); }); } });
 (async function init() {
   await pedirClave();
   $$('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
