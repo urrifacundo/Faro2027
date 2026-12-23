@@ -1286,7 +1286,10 @@ function subas() {
   return memo('subas', () => {
     const R = REF(); if (!R) return { filas: [], deps: [], R };
     const a7 = addD(R, -6), b4a = addD(R, -34), b4b = addD(R, -7), ya = addD(R, -370), yb = addD(R, -364);
-    const hayY = cubierto(ya, yb), hay4 = cubierto(b4a, b4b);
+    // si en los últimos 7 días no hay crudo de todos los días (ej. recién se cargó del 18 al 21), se comparan solo los días cargados
+    const D = dias(), dv = []; for (let x = a7; x <= R; x = addD(x, 1)) if ((D[x] || 0) > 0) dv.push(x);
+    const nd = dv.length || 7, enV = new Set(dv), enY = new Set(dv.map(x => addD(x, -364)));
+    const hayY = dv.length > 0 && dv.every(x => (D[addD(x, -364)] || 0) > 0), hay4 = cubierto(b4a, b4b);
     const P = todos().filter(prev);
     const evalua = (x, b4, by) => {
       const lam = by != null ? by : b4 != null ? b4 : null; if (lam == null) return { x, lam: null, niv: 'gris' };
@@ -1294,10 +1297,10 @@ function subas() {
       const niv = x >= 6 && x >= 1.5 * lam && z >= 2.5 ? 'rojo' : x >= 4 && x >= 1.3 * lam && z >= 1.5 ? 'amar' : lam >= 6 && x <= 0.6 * lam ? 'baja' : 'verde';
       return { x, lam, b4, by, z, niv };
     };
-    const contar = (f) => { const x = P.filter(h => f(h) && enRango(h, a7, R)).length, b4 = hay4 ? P.filter(h => f(h) && enRango(h, b4a, b4b)).length / 4 : null, by = hayY ? P.filter(h => f(h) && enRango(h, ya, yb)).length : null; return evalua(x, b4, by); };
+    const contar = (f) => { const x = P.filter(h => f(h) && enV.has(h.fc)).length, b4 = hay4 ? P.filter(h => f(h) && enRango(h, b4a, b4b)).length / 4 * nd / 7 : null, by = hayY ? P.filter(h => f(h) && enY.has(h.fc)).length : null; return evalua(x, b4, by); };
     const filas = PARTIDOS.map(p => ({ p, c: Object.fromEntries(CATS_().map(([k]) => [k, contar(h => h.p === p && (k === 'TOTAL' || h.cat === k))])) }));
     const deps = [...new Set(P.map(h => h.dep))].filter(Boolean).map(d => ({ d, p: moda(P.filter(h => h.dep === d).map(h => h.p)), r: contar(h => h.dep === d) })).filter(x => x.r.niv === 'rojo' || x.r.niv === 'amar');
-    return { filas, deps, R, hayY, hay4, a7 };
+    return { filas, deps, R, hayY, hay4, a7: dv[0] || a7, nd, dv };
   });
 }
 
@@ -1398,7 +1401,7 @@ function alertas() {
 /* ---------- textos de cada alerta ---------- */
 const TIPO_TXT = { suba: 'Suba', racha: 'Racha', lugar: 'Lugar que se repite', firma: 'Misma forma en varios lugares', persona: 'Persona que reaparece', patente: 'Patente que reaparece' };
 function tituloAl(a) {
-  if (a.tipo === 'suba') return `${a.dep ? capW(a.dep) : PCORTO[a.p]} · ${a.catl}: ${a.x} en 7 días contra ${a.lam.toFixed(a.lam < 10 ? 1 : 0)} habituales`;
+  if (a.tipo === 'suba') return `${a.dep ? capW(a.dep) : PCORTO[a.p]} · ${a.catl}: ${a.x} en ${subas().nd} días contra ${a.lam.toFixed(a.lam < 10 ? 1 : 0)} habituales`;
   if (a.tipo === 'racha') return `${a.n} hechos a menos de 400 m · ${capW(a.calle) || capW(a.loc)}, ${capW(a.loc)} (${PCORTO[a.p]})`;
   if (a.tipo === 'lugar') return `${a.dir}, ${capW(a.loc)} (${PCORTO[a.p]}) · ${a.n} hechos ${a.span ? `en ${a.span} días` : 'el mismo día'}`;
   if (a.tipo === 'firma') return `${a.n} robos con arma ${a.arma === 'Fuego' ? 'de fuego' : 'blanca'} y autores en moto en 72 h · ${a.locs.join(', ')}`;
@@ -1407,7 +1410,7 @@ function tituloAl(a) {
   return '';
 }
 function detalleAl(a) {
-  if (a.tipo === 'suba') return `${a.by != null ? `Misma semana de la temporada pasada: ${a.by}` : 'Sin temporada pasada cargada para esta semana'}${a.b4 != null ? ` · promedio de las 4 semanas anteriores: ${a.b4.toFixed(1)}` : ''}. Se marca con 6 o más hechos, al menos 50% más que lo habitual y una diferencia que no es casualidad.`;
+  if (a.tipo === 'suba') return `${a.by != null ? `Mismos días de la temporada pasada: ${a.by}` : 'Sin temporada pasada cargada para estos días'}${a.b4 != null ? ` · promedio de las 4 semanas anteriores: ${a.b4.toFixed(1)}` : ''}. Se marca con 6 o más hechos, al menos 50% más que lo habitual y una diferencia que no es casualidad.`;
   if (a.tipo === 'racha') return `Del ${fmtF(a.desde)} al ${fmtF(a.hasta)}${a.fr ? ` · se repite la franja ${a.fr} hs` : ''}${a.fuego ? ` · ${a.fuego} con arma de fuego` : ''}${a.moto ? ` · ${a.moto} con autores en moto` : ''}. Quien está cerca de una racha tiene más riesgo los días siguientes.`;
   if (a.tipo === 'lugar') return `${a.fr ? `Se repite la franja ${a.fr} hs. ` : ''}Quien ya fue robado es quien más riesgo tiene de volver a serlo: conviene estar antes del próximo hecho.`;
   if (a.tipo === 'firma') return `Separados hasta ${a.dmax.toFixed(0)} km${a.fr ? ` · franja más repetida ${a.fr} hs` : ''}. Puede ser la misma banda moviéndose: conviene avisar a las comisarías de las localidades.`;
@@ -1443,7 +1446,7 @@ function vRadar() {
   const uc = ultimaCarga();
   $('#v-radar').innerHTML = `<h1>Radar de la costa</h1>
     <p class="hint">Datos al ${fmtFL(R)}${uc ? ` · última carga: ${esc(uc.name)}` : ''}. El radar mira todas las denuncias de los ${PARTIDOS.length} partidos elegidos, sin operadoras. ${S.hayY ? 'Compara contra la misma semana de la temporada pasada.' : S.hay4 ? 'Compara contra las 4 semanas anteriores (la temporada pasada no está cargada para esta semana).' : 'Todavía no hay semanas anteriores para comparar.'}</p>
-    <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en los últimos 7 días (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
+    <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en los últimos ${S.nd} días (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
       <div class="kpi warn"><b>${A.filter(a => a.prio === 1).length}</b><span>alertas de prioridad 1</span></div>
       <div class="kpi"><b>${A.length}</b><span>alertas en total</span></div>
       <div class="kpi"><b>${Object.values(META.alertas || {}).filter(u => u.util === 'Sí').length} / ${Object.keys(META.alertas || {}).length}</b><span>alertas que sirvieron (de las evaluadas)</span></div></div>
@@ -1476,7 +1479,7 @@ function spark(p) {
 function vSemaforo() {
   const S = subas(), celda = c => c.lam == null ? `<td class="c gris">${c.x}<small>sin base</small></td>` : `<td class="c ${c.niv}">${c.x}<small>hab. ${c.lam.toFixed(c.lam < 10 ? 1 : 0)}</small></td>`;
   $('#v-semaforo').innerHTML = `<h1>Semáforo por partido</h1>
-    <p class="hint">Últimos 7 días (al ${fmtFL(S.R)}) contra lo habitual: ${S.hayY ? 'la misma semana de la temporada pasada' : 'el promedio de las 4 semanas anteriores'}. Rojo: suba fuerte y que no es casualidad · amarillo: suba moderada · verde: normal · verde claro: bajó. Línea punteada: temporada pasada.</p>
+    <p class="hint">${S.nd < 7 ? `Del ${fmtF(S.dv[0])} al ${fmtF(S.R)} (${S.nd} días con crudo cargado)` : `Últimos 7 días (al ${fmtFL(S.R)})`} contra lo habitual: ${S.hayY ? 'los mismos días de la semana de la temporada pasada' : 'el promedio de las 4 semanas anteriores'}. Rojo: suba fuerte y que no es casualidad · amarillo: suba moderada · verde: normal · verde claro: bajó. Línea punteada: temporada pasada.</p>
     <div class="card"><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}<th>Últimas 12 semanas</th></tr>
     ${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}<td>${spark(f.p)}</td></tr>`).join('')}</table></div>
     <h2>Comisarías con suba</h2>${S.deps.length ? `<div class="card"><table class="t sem"><tr><th>Comisaría</th><th>Partido</th><th style="text-align:center">Últimos 7 días</th></tr>${S.deps.sort((a, b) => (b.r.z || 0) - (a.r.z || 0)).map(d => `<tr><td>${esc(capW(d.d))}</td><td>${PCORTO[d.p] || ''}</td>${celda(d.r)}</tr>`).join('')}</table></div>` : '<div class="card hint">Ninguna comisaría con suba fuera de lo normal.</div>'}`;
@@ -1529,7 +1532,7 @@ function vInforme() {
   const R = REF(), A = alertas(), S = subas(), top = A.slice(0, 5);
   const celda = c => c.lam == null ? `<td class="c gris">${c.x}</td>` : `<td class="c ${c.niv}">${c.x}<small>hab. ${c.lam.toFixed(c.lam < 10 ? 1 : 0)}</small></td>`;
   $('#v-informe').innerHTML = `<div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
-    <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · últimos 7 días · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
+    <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · ${S.nd < 7 ? `del ${fmtF(S.dv[0])} al ${fmtF(R)}` : 'últimos 7 días'} · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
     <h2>Alertas principales</h2>${top.length ? top.map(a => alHTML(a, false)).join('') : '<p class="hint">Sin alertas.</p>'}${A.length > top.length ? `<p class="hint">Hay ${A.length - top.length} alertas más en FARO.</p>` : ''}
     <p class="hint">Comparación: ${S.hayY ? 'misma semana de la temporada pasada' : 'promedio de las 4 semanas anteriores'}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;
