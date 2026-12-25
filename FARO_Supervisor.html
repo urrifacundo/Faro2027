@@ -1355,7 +1355,8 @@ function firmas() {
       for (let i = L.length - 1; i >= 0; i--) { if (usados.has(L[i].h.id) || L[i].h.fc < addD(R, -2)) continue;
         const W = L.filter(x => x.t <= L[i].t && L[i].t - x.t <= 72 && !usados.has(x.h.id)); if (W.length < 3) continue;
         const locs = new Set(W.map(x => N(x.h.loc))); let dmax = 0; for (const a of W) for (const b of W) dmax = Math.max(dmax, km(a.c, b.c));
-        if (locs.size < 2 || dmax < 5 || dmax > 40) continue;   // localidades vecinas: más de 40 km ya no es la misma zona W.forEach(x => usados.add(x.h.id));
+        if (locs.size < 2 || dmax < 5 || dmax > 40) continue;   // localidades vecinas: más de 40 km ya no es la misma zona
+        W.forEach(x => usados.add(x.h.id));
         out.push({ tipo: 'firma', key: 'FIR:' + W[0].h.id, hs: W.map(x => x.h), n: W.length, arma: tipo, locs: [...new Set(W.map(x => capW(x.h.loc)))], dmax, fr: moda(W.map(x => franja(x.h.hora))), prio: 1, c: W.at(-1).c });
       }
     }
@@ -1529,20 +1530,118 @@ function vMapa() {
   setTimeout(() => MAPA && MAPA.invalidateSize(), 50);
 }
 // lectura básica para mandar por WhatsApp: cuántos hay, contra el año pasado, qué se disparó y qué llama la atención
+function resumenOperadoras(hechos) {
+  const rev = hechos.filter(h => h.rev && h.rev.estado === 'Completo');
+  if (!rev.length) return null;
+  const n = rev.length;
+  const turista = rev.filter(h => h.rev.turista === 'Sí').length;
+  const alquiler = rev.filter(h => h.rev.alquiler === 'Sí').length;
+  const playa = rev.filter(h => h.rev.playa === 'Sí').length;
+  const fuego = rev.filter(h => h.rev.arma === 'Fuego').length;
+  const mods = {};
+  rev.forEach(h => {
+    const m = h.rev.modalidad;
+    if (m) mods[m] = (mods[m] || 0) + 1;
+  });
+  const topMod = Object.entries(mods).sort((a, b) => b[1] - a[1])[0];
+  return { n, total: hechos.length, turista, alquiler, playa, fuego, topMod };
+}
+
 function lectura() {
   const S = subas(), R = REF(), P = todos().filter(h => prev(h) && S.dv.includes(h.fc));
-  const cuenta = L => ({ ROBO: L.filter(h => h.cat === 'ROBO').length, HURTO: L.filter(h => h.cat === 'HURTO').length, MOTO: L.filter(h => h.cat === 'MOTO').length, otros: L.filter(h => !['ROBO', 'HURTO', 'MOTO'].includes(h.cat)).length, n: L.length });
-  const txtC = c => [c.ROBO && `${c.ROBO} robo${c.ROBO > 1 ? 's' : ''}`, c.HURTO && `${c.HURTO} hurto${c.HURTO > 1 ? 's' : ''}`, c.MOTO && `${c.MOTO} moto${c.MOTO > 1 ? 's' : ''}`, c.otros && `${c.otros} otro${c.otros > 1 ? 's' : ''}`].filter(Boolean).join(', ') || 'sin hechos';
-  const pct = (x, l) => l ? `${x >= l ? '+' : ''}${Math.round(100 * (x - l) / l)}%` : '';
-  const tot = cuenta(P), lamT = S.filas.reduce((a, f) => a + (f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam ?? 0), 0);
-  const L = [`*FARO · Lectura de la costa*`, `${S.nd < 7 ? `Del ${fmtF(S.dv[0])} al ${fmtF(R)} (${S.nd} días)` : `Últimos 7 días, al ${fmtF(R)}`}`, '',
-    `Total: ${tot.n} (${txtC(tot)})${lamT ? ` · ${S.hayY ? 'año pasado, mismos días' : 'lo habitual'}: ${Math.round(lamT)} (${pct(tot.n, lamT)})` : ''}.`, ''];
-  S.filas.forEach(f => { const c = cuenta(P.filter(h => h.p === f.p)); const lam = f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam; if (!c.n && !lam) return; L.push(`• ${nomP(f.p)}: ${txtC(c)}${lam != null ? ` (${S.hayY ? 'año pasado' : 'habitual'} ${Math.round(lam)})` : ''}`); });
+  const cuenta = L => ({
+    ROBO: L.filter(h => h.cat === 'ROBO').length,
+    HURTO: L.filter(h => h.cat === 'HURTO').length,
+    MOTO: L.filter(h => h.cat === 'MOTO').length,
+    otros: L.filter(h => !['ROBO', 'HURTO', 'MOTO'].includes(h.cat)).length,
+    n: L.length
+  });
+  const txtC = c => [
+    c.ROBO && `${c.ROBO} robo${c.ROBO > 1 ? 's' : ''}`,
+    c.HURTO && `${c.HURTO} hurto${c.HURTO > 1 ? 's' : ''}`,
+    c.MOTO && `${c.MOTO} sustracción${c.MOTO > 1 ? 'es' : ''} de motovehículos`,
+    c.otros && `${c.otros} otro${c.otros > 1 ? 's' : ''}`
+  ].filter(Boolean).join(', ') || 'sin hechos';
+  const fmtVar = (act, ant) => {
+    if (!ant && !act) return 'sin registros';
+    if (!ant) return `+${act} (sin registros previos)`;
+    const p = Math.round(((act - ant) / ant) * 100);
+    return `${p > 0 ? '+' : ''}${p}%`;
+  };
+  const tot = cuenta(P);
+  const lamT = S.filas.reduce((a, f) => a + (f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam ?? 0), 0);
+  const refLbl = S.hayY ? 'mismo período de 2025' : 'promedio habitual';
+  const periodoLbl = S.nd < 7
+    ? `Del ${fmtF(S.dv[0])} al ${fmtF(R)} (${S.nd} días)`
+    : `Últimos 7 días (al ${fmtF(R)})`;
+
+  const L = [];
+  L.push('*REPORTE EJECUTIVO · CORREDOR ATLÁNTICO*');
+  L.push(`Período: ${periodoLbl} · Comparativa interanual`);
+  L.push('');
+  L.push('*SITUACIÓN GENERAL*');
+  if (lamT) {
+    const pTot = Math.round(((tot.n - lamT) / lamT) * 100);
+    const dir = pTot > 0 ? `una *suba general del ${pTot}%*` : (pTot < 0 ? `una *baja general del ${Math.abs(pTot)}%*` : 'estabilidad (0%)');
+    L.push(`Se registraron ${tot.n} hechos prevenibles (${txtC(tot)}) frente a ${Math.round(lamT)} del ${refLbl}, lo que representa ${dir}.`);
+  } else {
+    L.push(`Se registraron ${tot.n} hechos prevenibles (${txtC(tot)}).`);
+  }
+
+  // Variaciones por partido ordenadas de mayor suba porcentual a mayor baja
+  const filasP = S.filas.map(f => {
+    const c = cuenta(P.filter(h => h.p === f.p));
+    const lam = f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam;
+    const ant = lam != null ? Math.round(lam) : null;
+    const varPct = (ant != null && ant > 0) ? Math.round(((c.n - ant) / ant) * 100) : (c.n > 0 ? 999 : -999);
+    return { nombre: nomP(f.p), act: c.n, ant, varPct };
+  }).filter(p => p.act || (p.ant != null && p.ant > 0))
+    .sort((a, b) => b.varPct - a.varPct);
+
+  if (filasP.length) {
+    L.push('');
+    L.push('*VARIACIONES POR PARTIDO*');
+    filasP.forEach(p => {
+      if (!p.act) {
+        L.push(`${p.nombre}: Sin hechos registrados${p.ant != null ? ` (${p.ant} en referencia)` : ''}.`);
+      } else if (p.ant != null) {
+        const v = fmtVar(p.act, p.ant);
+        const marca = (p.ant > 0 && p.act > p.ant) ? `*${v}*` : v;
+        L.push(`${p.nombre}: ${p.act} hechos vs. ${p.ant} en referencia (${marca}).`);
+      } else {
+        L.push(`${p.nombre}: ${p.act} hechos registrados.`);
+      }
+    });
+  }
+
   const sube = alertas().filter(a => a.tipo === 'suba');
-  L.push('', '*Se disparó:*'); if (sube.length) sube.slice(0, 6).forEach(a => L.push(`• ${a.dep ? capW(a.dep) : nomP(a.p)}: ${a.catl.toLowerCase()} ${a.x} contra ${a.lam.toFixed(a.lam < 10 ? 1 : 0)} habituales${a.niv === 'rojo' ? ' ⚠️' : ''}`)); else L.push('• Nada fuera de lo normal.');
-  const llama = alertas().filter(a => a.tipo !== 'suba' && a.tipo !== 'persona' && a.prio <= 2).slice(0, 5);   // sin DNI en un texto que se reenvía
-  if (llama.length) { L.push('', '*Llama la atención:*'); llama.forEach(a => L.push('• ' + tituloAl(a))); }
-  L.push('', '_Uso interno. Lectura automática de las denuncias; el análisis lo hace el área._');
+  if (sube.length) {
+    L.push('');
+    L.push('*FOCOS Y DEPENDENCIAS*');
+    sube.slice(0, 6).forEach(a => {
+      const lugar = a.dep ? capW(a.dep) : nomP(a.p);
+      const refNum = Math.round(a.lam);
+      L.push(`${lugar}: ${a.x} ${a.catl.toLowerCase()} frente a ${refNum} en referencia${a.niv === 'rojo' ? ' (alerta alta)' : ''}.`);
+    });
+  }
+
+  const llama = alertas().filter(a => a.tipo !== 'suba' && a.tipo !== 'persona' && a.prio <= 2).slice(0, 5);
+  if (llama.length) {
+    L.push('');
+    L.push('*PATRONES Y RACHAS DETECTADAS*');
+    llama.forEach(a => L.push(tituloAl(a)));
+  }
+
+  const op = resumenOperadoras(P);
+  if (op) {
+    L.push('');
+    L.push('*VERIFICACIÓN DE OPERADORAS*');
+    const modTxt = op.topMod ? ` Modalidad predominante: ${op.topMod[0]} (${op.topMod[1]} casos).` : '';
+    L.push(`Revisados ${op.n} de ${op.total} hechos (${Math.round((op.n / op.total) * 100)}%). Con arma de fuego: ${op.fuego}. Turistas: ${op.turista}. Alquileres temporarios: ${op.alquiler}. Playa o parador: ${op.playa}.${modTxt}`);
+  }
+
+  L.push('');
+  L.push('_Reporte de uso interno. Elaboración automática para análisis operativo._');
   return L.join('\n');
 }
 function vInforme() {
