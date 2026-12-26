@@ -1757,22 +1757,17 @@ if (dem.length) {
   }
 }
 	
-const sol = focoSol(7);
-if (sol) {
+if (op && (op.tur || op.alq || op.pla)) {
   L.push('');
   L.push('☀️ *Foco Operativo Sol (últimos 7 días):*');
-  L.push(`Hechos vinculados: ${sol.total} (Turista: ${sol.turista} · Alquiler: ${sol.alquiler} · Playa: ${sol.playa})`);
-  if (sol.topFranja) L.push(`Franja más afectada: ${sol.topFranja[0]} (${sol.topFranja[1]})`);
-  if (sol.topDep) L.push(`Jurisdicción con más casos: ${sol.topDep[0]} (${sol.topDep[1]})`);
-}	
-	
-const ges = resumenGestion(7);
-if (ges) {
-  L.push('');
-  L.push('📊 *Resumen de gestión (últimos 7 días):*');
-  L.push(`Hechos cargados: ${ges.total} · Auditados: ${ges.rev} (${ges.pct}%)`);
-  L.push(`Alertas activas: ${ges.alertas} (${ges.p1} de prioridad 1) · Comisarías con demora: ${ges.dem}`);
+  L.push(`Turistas: ${op.tur || 0} · Alquileres temporarios: ${op.alq || 0} · Playa o parador: ${op.pla || 0}`);
 }
+
+const alGes = alertas();
+L.push('');
+L.push('📊 *Resumen de gestión (últimos 7 días):*');
+if (op) L.push(`Hechos del período: ${op.total} · Auditados: ${op.n} (${Math.round((op.n / op.total) * 100)}%)`);
+L.push(`Alertas activas: ${alGes.length} (${alGes.filter(a => a.prio === 1).length} de prioridad 1) · Comisarías con demora: ${dem.length}`);
 	
   L.push('');
   L.push('_Uso interno · Generado automáticamente por FARO_');
