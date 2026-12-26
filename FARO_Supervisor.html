@@ -1380,7 +1380,8 @@ function reapariciones() {
         const patron = cs.some(c => /HALLAZGO/.test(c)) && cs.some(c => /ROBO|HURTO/.test(c)) ? 'Vehículo robado y hallado' : `Vehículo en ${hs.length} denuncias`;
         out.push({ tipo: 'patente', key: 'PAT:' + d, val: d, hs, patron, prio: 2, c: ll(h) }); }
       for (const d of h.dnis || []) { if (!esI(d[1]) || vistos.has('D' + d[0])) continue; const L0 = iD.get(d[0]) || []; if (L0.length > 12) continue;
-        const L = L0.filter(x => x.h.id !== h.id); if (!L.length) continue; vistos.add('D' + d[0]);
+        const fH = firmaRelato(h); const sV = new Set([fH]);
+const L = L0.filter(x => { if (x.h.id === h.id) return false; const fk = firmaRelato(x.h); if (sV.has(fk)) return false; sV.add(fk); return true; }); if (!L.length) continue; vistos.add('D' + d[0]);
         const misma = L.every(x => (x.nom.length >= 2 && (d[2] || []).length >= 2 && ENG.parecidoNombre(d[2], x.nom) >= 2) || (x.fn && d[3] && x.fn === d[3]));
         const nI = L.filter(x => esI(x.rol)).length;
         out.push({ tipo: 'persona', key: 'DNI:' + d[0], val: d[0], hs: [h, ...L.map(x => x.h)].sort((a, b) => a.f.localeCompare(b.f)), roles: [d[1], ...L.map(x => x.rol)], nom: (d[2] || []).join(' '), misma,
