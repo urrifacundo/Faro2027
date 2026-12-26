@@ -1347,7 +1347,7 @@ function lugares() {
 }
 	
 function firmaRelato(h) {
-  const txt = String(h.relato || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const txt = String(h.rel || '').replace(/\s+/g, ' ').trim().toUpperCase();
   const mId = txt.match(/\(ID\s*(\d{5,})\)/);
   if (mId) return 'ID:' + mId[1];
   const ini = txt.slice(0, 120);
