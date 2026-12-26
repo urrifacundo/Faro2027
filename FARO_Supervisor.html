@@ -1405,7 +1405,12 @@ function alertas() {
 const TIPO_TXT = { suba: 'Suba', racha: 'Racha', lugar: 'Lugar que se repite', firma: 'Misma forma en varios lugares', persona: 'Persona que reaparece', patente: 'Patente que reaparece' };
 function tituloAl(a) {
   if (a.tipo === 'suba') return `${a.dep ? capW(a.dep) : PCORTO[a.p]} · ${a.catl}: ${a.x} en ${subas().nd} días contra ${Math.round(a.lam)} habituales`;
-  if (a.tipo === 'racha') return `${a.n} hechos a menos de 400 m · ${capW(a.calle) || capW(a.loc)}, ${capW(a.loc)} (${PCORTO[a.p]})`;
+  if (a.tipo === 'racha') {
+    const calleTxt = [capW(a.calle) || capW(a.loc), a.rangoAlt].filter(Boolean).join(' ');
+    const depTxt = a.dep ? ` · ${capW(a.dep)}` : '';
+    const frTxt = a.fr ? ` · ${a.fr} hs` : '';
+    return `${a.n} hechos a menos de 400 m · ${calleTxt}, ${capW(a.loc)} (${PCORTO[a.p]})${depTxt}${frTxt}`;
+  }
   if (a.tipo === 'lugar') return `${a.dir}, ${capW(a.loc)} (${PCORTO[a.p]}) · ${a.n} hechos ${a.span ? `en ${a.span} días` : 'el mismo día'}`;
   if (a.tipo === 'firma') return `${a.n} robos con arma ${a.arma === 'Fuego' ? 'de fuego' : 'blanca'} y autores en moto en 72 h · ${a.locs.join(', ')}`;
   if (a.tipo === 'persona') return `DNI ${ENG.fmtDni(a.val)} · ${a.patron}`;
