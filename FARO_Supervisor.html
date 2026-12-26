@@ -1690,7 +1690,7 @@ function vInforme() {
     <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · ${S.nd < 7 ? `del ${fmtF(S.dv[0])} al ${fmtF(R)}` : 'últimos 7 días'} · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
     <h2>Alertas principales</h2>${top.length ? top.map(a => alHTML(a, false)).join('') : '<p class="hint">Sin alertas.</p>'}${A.length > top.length ? `<p class="hint">Hay ${A.length - top.length} alertas más en FARO.</p>` : ''}
-    <p class="hint">Comparación: ${S.hayY ? 'misma semana de la temporada pasada' : 'promedio de las 4 semanas anteriores'}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;
+    <p class="hint">Comparación: ${S.hayY ? 'misma semana de la temporada pasada' : 'promedio de las 4 semanas anteriores'}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;enlazar($('#v-informe'));
 }
 // carátulas dentro de las categorías elegidas, con cuántas hay
 const carList = () => memo('carlist', () => { const o = {}; todos().forEach(h => { if (!selCats().includes(h.cat)) return; const c = carKey(h); (o[c] ||= [0, {}]); o[c][0]++; o[c][1][h.cat] = (o[c][1][h.cat] || 0) + 1; });
@@ -1723,7 +1723,7 @@ function vCarga() {
   $('#conHal').onchange = e => { META.conHallazgos = e.target.checked; guardarSel(); };
   $('#carTodas').onclick = () => { META.excl = []; guardarSel(); };
   $('#carDet').ontoggle = e => { CAR_OPEN = e.target.open; };
-  $('#borrar').onclick = async () => { if (!confirm('¿Borrar todos los datos de FARO de esta computadora?')) return; await DB.clear(); H = new Map(); META = { files: [], alertas: {}, ref: '' }; invalidar(); render(); };
+  $('#borrar').onclick = async () => { if (!confirm('¿Borrar todos los datos de FARO de esta computadora?')) return; await DB.clear(); H = new Map(); META = { files: [], alertas: {}, ref: '' }; invalidar(); render();};
 }
 
 /* ---------- inicio ---------- */
