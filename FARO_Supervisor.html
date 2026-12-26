@@ -1374,6 +1374,37 @@ function demoraCarga(diasCorte = 7) {
     .sort((a, b) => b.prom - a.prom || b.n - a.n);
 }
 	
+// --- MEJORA 3: Bloque Foco Operativo Sol ---
+function focoSol(diasCorte = 7) {
+  const R = REF(); if (!R) return null;
+  let total = 0, turista = 0, alquiler = 0, playa = 0;
+  const franjas = new Map();
+  const deps = new Map();
+  for (const h of todos()) {
+    if (!h.fc || h.fc < addD(R, -diasCorte) || h.fc > R) continue;
+    const op = h.op || {};
+    const esT = op.turista === 'Sí' || op.turista === 'Si' || op.turista === true;
+    const esA = op.alquiler === 'Sí' || op.alquiler === 'Si' || op.alquiler === true;
+    const esP = op.playa === 'Sí' || op.playa === 'Si' || op.playa === true;
+    if (!esT && !esA && !esP) continue;
+    total++;
+    if (esT) turista++;
+    if (esA) alquiler++;
+    if (esP) playa++;
+    const hh = String(h.hora || h.hr || '').slice(0, 2);
+    if (/^\d{2}$/.test(hh)) {
+      const f = `${Math.floor(Number(hh) / 4) * 4} a ${Math.floor(Number(hh) / 4) * 4 + 4} hs`;
+      franjas.set(f, (franjas.get(f) || 0) + 1);
+    }
+    const dep = h.dep || h.comisaria || h.partido || '';
+    if (dep) deps.set(dep, (deps.get(dep) || 0) + 1);
+  }
+  if (!total) return null;
+  const topFranja = [...franjas.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+  const topDep = [...deps.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+  return { total, turista, alquiler, playa, topFranja, topDep };
+}
+	
 // 4) la misma forma de robar en varios lugares: robos con arma y autores en moto, 3 o más en 72 h, en 2 o más localidades vecinas (de 5 a 40 km)
 function firmas() {
   return memo('firmas', () => {
@@ -1711,6 +1742,15 @@ if (dem.length) {
     L.push(`• ${d.dep}: prom. ${d.prom} días (${d.n} hechos, máx. ${d.max} d)`);
   }
 }
+	
+const sol = focoSol(7);
+if (sol) {
+  L.push('');
+  L.push('☀️ *Foco Operativo Sol (últimos 7 días):*');
+  L.push(`Hechos vinculados: ${sol.total} (Turista: ${sol.turista} · Alquiler: ${sol.alquiler} · Playa: ${sol.playa})`);
+  if (sol.topFranja) L.push(`Franja más afectada: ${sol.topFranja[0]} (${sol.topFranja[1]})`);
+  if (sol.topDep) L.push(`Jurisdicción con más casos: ${sol.topDep[0]} (${sol.topDep[1]})`);
+}	
 	
   L.push('');
   L.push('_Uso interno · Generado automáticamente por FARO_');
