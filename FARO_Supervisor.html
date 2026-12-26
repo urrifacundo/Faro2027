@@ -1354,6 +1354,25 @@ function firmaRelato(h) {
   if (ini.length >= 60) return (h.f || '') + '|' + ini;
   return 'UID:' + (h.id || Math.random());
 }
+		
+// --- MEJORA 2: Alerta de demora de carga por comisaría ---
+function demoraCarga(diasCorte = 7) {
+  const R = REF(); if (!R) return [];
+  const porDep = new Map();
+  for (const h of todos()) {
+    if (!h.f || !h.fc || h.fc < addD(R, -diasCorte) || h.fc > R) continue;
+    const d = difD(h.f, h.fc);
+    if (d < 0 || d > 60) continue; // descarta fechas mal cargadas
+    const dep = h.dep || h.comisaria || h.partido || 'Sin dependencia';
+    if (!porDep.has(dep)) porDep.set(dep, { dep, suma: 0, n: 0, max: 0 });
+    const o = porDep.get(dep);
+    o.suma += d; o.n++; if (d > o.max) o.max = d;
+  }
+  return [...porDep.values()]
+    .map(o => ({ dep: o.dep, prom: Math.round(o.suma / o.n), n: o.n, max: o.max }))
+    .filter(o => o.n >= 2 && o.prom >= 3)
+    .sort((a, b) => b.prom - a.prom || b.n - a.n);
+}
 	
 // 4) la misma forma de robar en varios lugares: robos con arma y autores en moto, 3 o más en 72 h, en 2 o más localidades vecinas (de 5 a 40 km)
 function firmas() {
@@ -1684,7 +1703,15 @@ function lectura() {
     const modTxt = op.topMod ? ` Modalidad predominante: ${op.topMod[0]} (${op.topMod[1]}).` : '';
     L.push(`Revisados ${op.n} de ${op.total} (${Math.round((op.n / op.total) * 100)}%). Con arma de fuego: ${op.fuego}. Turistas: ${op.turista}. Alquileres temporarios: ${op.alquiler}. Playa o parador: ${op.playa}.${modTxt}`);
   }
-
+const dem = demoraCarga(7);
+if (dem.length) {
+  L.push('');
+  L.push('⚠️ *Demora de carga (últimos 7 días):*');
+  for (const d of dem.slice(0, 5)) {
+    L.push(`• ${d.dep}: prom. ${d.prom} días (${d.n} hechos, máx. ${d.max} d)`);
+  }
+}
+	
   L.push('');
   L.push('_Uso interno · Generado automáticamente por FARO_');
   return L.join('\n');
