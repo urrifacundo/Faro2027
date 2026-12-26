@@ -1757,12 +1757,12 @@ if (dem.length) {
   }
 }
 	
-if (op && (op.tur || op.alq || op.pla)) {
+if (op && (op.turista || op.alquiler || op.playa)) {
   L.push('');
   L.push('☀️ *Foco Operativo Sol (últimos 7 días):*');
-  L.push(`Turistas: ${op.tur || 0} · Alquileres temporarios: ${op.alq || 0} · Playa o parador: ${op.pla || 0}`);
+  L.push(`Turistas: ${op.turista || 0} · Alquileres temporarios: ${op.alquiler || 0} · Playa o parador: ${op.playa || 0}`);
 }
-
+	
 const alGes = alertas();
 L.push('');
 L.push('📊 *Resumen de gestión (últimos 7 días):*');
