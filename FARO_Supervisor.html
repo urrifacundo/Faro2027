@@ -1405,6 +1405,20 @@ function focoSol(diasCorte = 7) {
   return { total, turista, alquiler, playa, topFranja, topDep };
 }
 	
+// --- MEJORA 4: Tablero corto de respaldo de gestión ---
+function resumenGestion(diasCorte = 7) {
+  const R = REF(); if (!R) return null;
+  const P = todos().filter(h => h.fc && h.fc >= addD(R, -diasCorte) && h.fc <= R);
+  const total = P.length;
+  if (!total) return null;
+  const rev = P.filter(h => h.op && Object.keys(h.op).length > 0).length;
+  const pct = Math.round((rev / total) * 100);
+  const al = alertas();
+  const p1 = al.filter(a => a.prio === 1).length;
+  const dem = demoraCarga(diasCorte).length;
+  return { total, rev, pct, alertas: al.length, p1, dem };
+}
+	
 // 4) la misma forma de robar en varios lugares: robos con arma y autores en moto, 3 o más en 72 h, en 2 o más localidades vecinas (de 5 a 40 km)
 function firmas() {
   return memo('firmas', () => {
@@ -1751,6 +1765,14 @@ if (sol) {
   if (sol.topFranja) L.push(`Franja más afectada: ${sol.topFranja[0]} (${sol.topFranja[1]})`);
   if (sol.topDep) L.push(`Jurisdicción con más casos: ${sol.topDep[0]} (${sol.topDep[1]})`);
 }	
+	
+const ges = resumenGestion(7);
+if (ges) {
+  L.push('');
+  L.push('📊 *Resumen de gestión (últimos 7 días):*');
+  L.push(`Hechos cargados: ${ges.total} · Auditados: ${ges.rev} (${ges.pct}%)`);
+  L.push(`Alertas activas: ${ges.alertas} (${ges.p1} de prioridad 1) · Comisarías con demora: ${ges.dem}`);
+}
 	
   L.push('');
   L.push('_Uso interno · Generado automáticamente por FARO_');
