@@ -1478,6 +1478,10 @@ out.push({
   c: ll(h)
 });
 }
+  }
+  return out.sort((a, b) => a.prio - b.prio || b.hs.length - a.hs.length);
+  });
+}
 
 function alertas() {
   return memo('alertas', () => {
