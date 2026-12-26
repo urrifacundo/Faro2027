@@ -1345,7 +1345,16 @@ function lugares() {
     return out.sort((a, b) => a.prio - b.prio || b.n - a.n);
   });
 }
-
+	
+function firmaRelato(h) {
+  const txt = String(h.relato || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const mId = txt.match(/\(ID\s*(\d{5,})\)/);
+  if (mId) return 'ID:' + mId[1];
+  const ini = txt.slice(0, 120);
+  if (ini.length >= 60) return (h.f || '') + '|' + ini;
+  return 'UID:' + (h.id || Math.random());
+}
+	
 // 4) la misma forma de robar en varios lugares: robos con arma y autores en moto, 3 o más en 72 h, en 2 o más localidades vecinas (de 5 a 40 km)
 function firmas() {
   return memo('firmas', () => {
