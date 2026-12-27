@@ -1325,7 +1325,7 @@ function rachas() {
     const R = REF(); if (!R) return [];
     const P = todos().filter(h => prev(h) && ll(h) && h.fc >= addD(R, -10) && h.fc <= R).map(h => ({ h, c: ll(h), t: horas(h) })).filter(x => isFinite(x.t));
     const nuevo = x => x.h.fc >= addD(R, -2);
-    const vec = i => P.map((x, j) => j).filter(j => Math.abs(P[i].t - P[j].t) <= 72 && km(P[i].c, P[j].c) <= 0.4);
+    const vec = i => P.map((x, j) => j).filter(j => x.h.p === P[i].h.p && x.t <= P[i].t && x.t >= P[i].t - 72 && km(P[i].c, x.c) <= 0.4);
     const sem = P.map((x, i) => i).filter(i => nuevo(P[i])).map(i => [i, vec(i)]).sort((a, b) => b[1].length - a[1].length);
     const usado = new Set(), grupos = [];
     for (const [i, V] of sem) { if (usado.has(i)) continue; const G = V.filter(j => !usado.has(j)); if (G.length < 3) continue; G.forEach(j => usado.add(j)); grupos.push(G.map(j => P[j])); }
@@ -1336,7 +1336,7 @@ function rachas() {
       const alts = hs.map(h => parseInt(String(h.alt || '').replace(/\D/g, ''), 10)).filter(x => x > 0);
       const rangoAlt = alts.length ? (Math.min(...alts) === Math.max(...alts) ? `alt. ${Math.min(...alts)}` : `alt. ${Math.min(...alts)}–${Math.max(...alts)}`) : '';
       return { tipo: 'racha', key: 'RAC:' + hs[0].id, hs, n: hs.length, fuego, moto, p: hs[0].p, loc: moda(hs.map(h => h.loc)), calle: moda(hs.map(h => h.calle)), dep: moda(hs.map(h => h.dep)), rangoAlt, fr: moda(hs.map(h => franja(h.hora))),
-        desde: hs[0].f, hasta: hs.at(-1).f, c: [L.reduce((s, x) => s + x.c[0], 0) / L.length, L.reduce((s, x) => s + x.c[1], 0) / L.length], prio: hs.length >= 5 || fuego ? 1 : hs.length >= 4 ? 2 : 3 };
+        desde: hs[0].f, hasta: hs.at(-1).f, c: [L.reduce((s, x) => s + x.c[0], 0) / L.length, L.reduce((s, x) => s + x.c[1], 0) / L.length], prio: hs.length >= 5 || fuego ? 2 : 3 };
     }).sort((a, b) => a.prio - b.prio || b.n - a.n);
   });
 }
@@ -1510,7 +1510,7 @@ function alertas() {
 }
 
 /* ---------- textos de cada alerta ---------- */
-const TIPO_TXT = { suba: 'Suba', racha: 'Racha', lugar: 'Lugar que se repite', firma: 'Misma forma en varios lugares', persona: 'Persona que reaparece', patente: 'Patente que reaparece' };
+const TIPO_TXT = { suba: 'Suba', racha: 'Concentración territorial', lugar: 'Lugar que se repite', firma: 'Misma forma en varios lugares', persona: 'Persona que reaparece', patente: 'Patente que reaparece' };
 function tituloAl(a) {
   if (a.tipo === 'suba') return `${a.dep ? capW(a.dep) : PCORTO[a.p]} · ${a.catl}: ${a.x} contra ${Math.round(a.lam)} de referencia (${a.diferencia >= 0 ? '+' : ''}${Math.round(a.diferencia)} hechos${a.porcentaje == null ? '' : `; ${a.porcentaje >= 0 ? '+' : ''}${a.porcentaje}%`})`;
   if (a.tipo === 'racha') {
@@ -1527,9 +1527,9 @@ function tituloAl(a) {
 }
 function detalleAl(a) {
   if (a.tipo === 'suba') return `${a.by != null ? `Mismos días de la temporada pasada: ${a.by}` : 'Sin temporada pasada cargada para estos días'}${a.b4 != null ? ` · promedio de las 4 semanas anteriores: ${Math.round(a.b4)}` : ''}. Se marca con 6 o más hechos, al menos 50% más que lo habitual y una diferencia que no es casualidad.`;
-  if (a.tipo === 'racha') return `Del ${fmtF(a.desde)} al ${fmtF(a.hasta)}${a.fr ? ` · se repite la franja ${a.fr} hs` : ''}${a.fuego ? ` · ${a.fuego} con arma de fuego` : ''}${a.moto ? ` · ${a.moto} con autores en moto` : ''}. Quien está cerca de una racha tiene más riesgo los días siguientes.`;
-  if (a.tipo === 'lugar') return `${a.fr ? `Se repite la franja ${a.fr} hs. ` : ''}Quien ya fue robado es quien más riesgo tiene de volver a serlo: conviene estar antes del próximo hecho.`;
-  if (a.tipo === 'firma') return `Separados hasta ${a.dmax.toFixed(0)} km${a.fr ? ` · franja más repetida ${a.fr} hs` : ''}. Puede ser la misma banda moviéndose: conviene avisar a las comisarías de las localidades.`;
+  if (a.tipo === 'racha') return `Tipos: ${Object.entries(a.hs.reduce((m, h) => (m[h.cat] = (m[h.cat] || 0) + 1, m), {})).map(([k, n]) => `${k}: ${n}`).join(', ')}. Del ${fmtF(a.desde)} al ${fmtF(a.hasta)}${a.fr ? ` · se repite la franja ${a.fr} hs` : ''}${a.fuego ? ` · ${a.fuego} con arma de fuego` : ''}${a.moto ? ` · ${a.moto} con autores en moto` : ''}. Concentración geográfica y temporal detectada; revisar relatos y modalidades antes de concluir que existe un patrón común.`;
+  if (a.tipo === 'lugar') return `${a.fr ? `Se repite la franja ${a.fr} hs. ` : ''}Se registraron hechos en una misma dirección; verificar si corresponden a episodios independientes y si comparten circunstancias.`;
+  if (a.tipo === 'firma') return `Separados hasta ${a.dmax.toFixed(0)} km${a.fr ? ` · franja más repetida ${a.fr} hs` : ''}. Coincidencia de características declaradas; no permite atribuir autoría común sin revisión adicional.`;
   if (a.tipo === 'persona') return a.misma ? 'El nombre o la fecha de nacimiento coinciden en las denuncias.' : 'Confirmar que sea la misma persona: el nombre al lado del DNI no se lee igual en todas.';
   if (a.tipo === 'patente') return 'La patente figura en otra denuncia cargada.';
   return '';
