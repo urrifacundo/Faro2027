@@ -1709,156 +1709,56 @@ function resumenOperadoras(hechos) {
 }
 
 function lectura() {
-  const S = subas(), R = REF(), P = todos().filter(h => prev(h) && S.dv.includes(h.fc));
-  const enY = new Set(S.dv.map(fechaAnterior));
-  const PY = S.hayY ? todos().filter(h => prev(h) && enY.has(h.fc)) : [];
-  const cuenta = L => ({
-    ROBO: L.filter(h => h.cat === 'ROBO').length,
-    HURTO: L.filter(h => h.cat === 'HURTO').length,
-    MOTO: L.filter(h => h.cat === 'MOTO').length,
-    otros: L.filter(h => !['ROBO', 'HURTO', 'MOTO'].includes(h.cat)).length,
-    n: L.length
-  });
-  const txtC = c => [
-    c.ROBO && `${c.ROBO} robo${c.ROBO > 1 ? 's' : ''}`,
-    c.HURTO && `${c.HURTO} hurto${c.HURTO > 1 ? 's' : ''}`,
-    c.MOTO && `${c.MOTO} moto${c.MOTO > 1 ? 's' : ''}`,
-    c.otros && `${c.otros} otro${c.otros > 1 ? 's' : ''}`
-  ].filter(Boolean).join(', ') || 'sin hechos';
-  const fmtVar = (act, ant) => {
-    if (!ant && !act) return '0%';
-    if (!ant) return `+${act} (sin base)`;
-    const p = Math.round(((act - ant) / ant) * 100);
-    return `${p > 0 ? '+' : ''}${p}%`;
-  };
-  const tot = cuenta(P);
-  const lamT = Math.round(S.filas.reduce((a, f) => a + (f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam ?? 0), 0));
-  const refLbl = S.referencia;
-  const periodoLbl = `Del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros)`;
-
-  const L = [];
-  L.push('*INFORME EJECUTIVO · CORREDOR ATLÁNTICO*');
-  L.push(`Período: ${periodoLbl}`);
-  L.push(`Referencia: ${refLbl}`);
-  L.push(`Cobertura: ${S.cobertura}. La presencia de registros no garantiza carga completa.`);
-  L.push('');
-  L.push('*SITUACIÓN GENERAL*');
-  if (lamT) {
-    const pTot = Math.round(((tot.n - lamT) / lamT) * 100);
-    const dir = pTot > 0 ? `una *suba del ${pTot}%*` : (pTot < 0 ? `una *baja del ${Math.abs(pTot)}%*` : 'estabilidad (0%)');
-    L.push(`Se registraron ${tot.n} hechos (${txtC(tot)}) contra ${lamT} de referencia: ${dir}.`);
-  } else {
-    L.push(`Se registraron ${tot.n} hechos (${txtC(tot)}).`);
-  }
-
-  // Qué delito se dispara (comparativa por categoría)
-  const delComp = CAT_ALL.filter(([k]) => selCats().includes(k)).map(([k, lbl]) => {
-    const act = P.filter(h => h.cat === k).length;
-    const ant = Math.round(S.filas.reduce((a, f) => a + (f.c[k]?.lam || 0), 0));
-    const diff = act - ant;
-    const pct = ant > 0 ? Math.round((diff / ant) * 100) : (act > 0 ? 999 : 0);
-    return { k, lbl, act, ant, diff, pct };
-  }).filter(x => x.act > 0 || x.ant > 0).sort((a, b) => b.pct - a.pct || b.diff - a.diff);
-
-  if (delComp.length) {
-    L.push('');
-    L.push('*VARIACIÓN POR TIPO DE DELITO*');
-    delComp.forEach(d => {
-      if (d.ant > 0) {
-        const v = fmtVar(d.act, d.ant);
-        const tag = d.pct >= 30 && d.act >= 4 ? ` *(${v} · SUBA)*` : ` (${v})`;
-        L.push(`${d.lbl}: ${d.act} vs. ${d.ant} hab.${tag}`);
-      } else {
-        L.push(`${d.lbl}: ${d.act} hechos`);
-      }
-    });
-  }
-
-  // Variaciones por partido ordenadas de mayor suba a mayor baja
-  const filasP = S.filas.map(f => {
-    const c = cuenta(P.filter(h => h.p === f.p));
-    const lam = f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam;
-    const ant = lam != null ? Math.round(lam) : null;
-    const varPct = (ant != null && ant > 0) ? Math.round(((c.n - ant) / ant) * 100) : (c.n > 0 ? 999 : -999);
-    return { nombre: nomP(f.p), act: c.n, ant, varPct };
-  }).filter(p => p.act || (p.ant != null && p.ant > 0))
-    .sort((a, b) => b.varPct - a.varPct);
-
-  if (filasP.length) {
-    L.push('');
-    L.push('*COMPARATIVA POR PARTIDO*');
-    filasP.forEach(p => {
-      if (!p.act) {
-        L.push(`${p.nombre}: 0 hechos${p.ant != null ? ` (${p.ant} hab.)` : ''}`);
-      } else if (p.ant != null) {
-        const v = fmtVar(p.act, p.ant);
-        const marca = (p.ant > 0 && p.act > p.ant) ? `*${v}*` : v;
-        L.push(`${p.nombre}: ${p.act} vs. ${p.ant} hab. (${marca})`);
-      } else {
-        L.push(`${p.nombre}: ${p.act} hechos`);
-      }
-    });
-  }
-
-  const sube = alertas().filter(a => a.tipo === 'suba');
-  if (sube.length) {
-    L.push('');
-    L.push('*FOCOS Y COMISARÍAS CON SUBA*');
-    sube.slice(0, 6).forEach(a => {
-      const lugar = a.dep ? capW(a.dep) : nomP(a.p);
-      L.push(`${lugar}: ${a.x} ${a.catl.toLowerCase()} vs. ${Math.round(a.lam)} hab.${a.niv === 'rojo' ? ' (alerta alta)' : ''}`);
-    });
-  }
-
-  // Patrones que se repiten (rachas, firmas, lugares repetidos y franja horaria dominante)
-  const fr = moda(P.map(h => franja(h.hora)));
-  const llama = alertas().filter(a => a.tipo !== 'suba' && a.tipo !== 'persona' && a.prio <= 2).slice(0, 5);
-  if (llama.length || fr) {
-    L.push('');
-    L.push('*PATRONES QUE SE REPITEN*');
-    if (fr) L.push(`Franja horaria más repetida: ${fr} hs.`);
-    llama.forEach(a => L.push(`${TIPO_TXT[a.tipo]}: ${tituloAl(a)}`));
-  }
-
-  const op = resumenOperadoras(P);
-  if (op) {
-    L.push('');
-    L.push('*REVISIÓN DE OPERADORAS*');
-    const modTxt = op.topMod ? ` Modalidad predominante: ${op.topMod[0]} (${op.topMod[1]}).` : '';
-    L.push(`Revisados ${op.n} de ${op.total} (${Math.round((op.n / op.total) * 100)}%). Con arma de fuego: ${op.fuego}. Turistas: ${op.turista}. Alquileres temporarios: ${op.alquiler}. Playa o parador: ${op.playa}.${modTxt}`);
-  }
-const dem = demoraCarga(7);
-if (dem.length) {
-  L.push('');
-  L.push('⚠️ *Demora de carga (últimos 7 días):*');
-  for (const d of dem.slice(0, 5)) {
-    L.push(`• ${d.dep}: prom. ${d.prom} días (${d.n} hechos, máx. ${d.max} d)`);
-  }
+  const S = subas(), R = REF();
+  const P = todos().filter(h => prev(h) && S.dv.includes(h.fc) && selCats().includes(h.cat));
+  const total = P.length;
+  const base = Math.round(S.filas.reduce((n,f) => n + (f.c.TOTAL?.lam || 0),0));
+  const delta = total - base;
+  const pct = base ? `${delta > 0 ? '+' : ''}${Math.round(delta/base*100)}%` : 'sin porcentaje calculable';
+  const L = ['INFORME EJECUTIVO PRELIMINAR | OPERATIVO SOL',
+    `Corte: ${fmtF(R)} | Período: ${fmtF(S.a7)} al ${fmtF(R)}`,
+    `Ámbito: ${PARTIDOS.length} partidos | Categorías: ${nomSel()}`,
+    `Referencia: ${S.referencia}`,''];
+  L.push('1. PANORAMA GENERAL');
+  L.push(`${total} hechos registrados en el período seleccionado. Referencia calculada: ${base}; diferencia ${delta > 0 ? '+' : ''}${delta} (${pct}).`);
+  L.push(`Cobertura: ${S.cobertura}. Los días con registros no garantizan carga completa.`);
+  if (!S.hayY) L.push('ATENCIÓN: no se dispone de comparación interanual completa; no interpretar la referencia como dato certificado del año anterior.');
+  L.push('', '2. TIPOS DE HECHO');
+  selCats().forEach(k => { const n=P.filter(h=>h.cat===k).length; const ant=Math.round(S.filas.reduce((x,f)=>x+(f.c[k]?.lam||0),0)); L.push(`${k}: ${n} registrados; referencia ${ant}; diferencia ${n-ant>0?'+':''}${n-ant}.`); });
+  L.push('', '3. DISTRIBUCIÓN TERRITORIAL');
+  const zonas=S.filas.map(f=>{const n=P.filter(h=>h.p===f.p).length;const ant=Math.round(f.c.TOTAL?.lam||0);return {p:f.p,n,ant,d:n-ant};}).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
+  zonas.slice(0,4).forEach(z=>L.push(`${nomP(z.p)}: ${z.n} hechos; referencia ${z.ant}; diferencia ${z.d>0?'+':''}${z.d}.`));
+  L.push('Las diferencias son descriptivas y pueden estar afectadas por variaciones de carga y bases pequeñas.');
+  const a=alertas().filter(x=>x.tipo!=='persona' && x.tipo!=='patente').slice(0,3);
+  L.push('', '4. SEÑALES PARA REVISIÓN');
+  L.push(a.length ? `${a.length} alertas territoriales o de variación seleccionadas para revisión en FARO; no implican causalidad ni vinculación comprobada entre hechos.` : 'No hay señales seleccionadas en esta vista.');
+  L.push('', '5. CONCLUSIÓN PRELIMINAR');
+  L.push(`En los ${S.nd} días con registros se contabilizaron ${total} hechos de las categorías seleccionadas, frente a una referencia de ${base}. Las diferencias por partido y tipo requieren contrastar integridad de carga, relatos y modalidades antes de atribuir causas.`);
+  L.push('Este texto es preliminar. No incorpora observaciones de operadoras sin comprobación y no reemplaza el análisis exhaustivo.');
+  return L.join('\n');
 }
-	
-if (op && (op.turista || op.alquiler || op.playa)) {
-  L.push('');
-  L.push('☀️ *Foco Operativo Sol (últimos 7 días):*');
-  L.push(`Turistas: ${op.turista || 0} · Alquileres temporarios: ${op.alquiler || 0} · Playa o parador: ${op.playa || 0}`);
-}
-	
-const alGes = alertas();
-L.push('');
-L.push('📊 *Resumen de gestión (últimos 7 días):*');
-if (op) L.push(`Hechos del período: ${op.total} · Auditados: ${op.n} (${Math.round((op.n / op.total) * 100)}%)`);
-L.push(`Alertas activas: ${alGes.length} (${alGes.filter(a => a.prio === 1).length} de prioridad 1) · Comisarías con demora: ${dem.length}`);
-	
-  L.push('');
-  L.push('_Uso interno · Generado automáticamente por FARO_');
+function lecturaSupervision() {
+  const S=subas(), R=REF(), P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
+  const revisados=P.filter(h=>h.rev), completos=revisados.filter(h=>String(h.rev.estado||'').toLowerCase().includes('complet'));
+  const consultas=revisados.filter(h=>String(h.rev.estado||'').toLowerCase().includes('consult'));
+  const descartes=revisados.filter(h=>String(h.rev.estado||'').toLowerCase().includes('descart'));
+  const L=['INFORME INTERNO DE SUPERVISIÓN',`Corte: ${fmtF(R)} | ${fmtF(S.a7)} al ${fmtF(R)}`,
+  `Hechos del análisis: ${P.length} | Con revisión importada: ${revisados.length} | Completos: ${completos.length} | Consultas: ${consultas.length} | Descartados: ${descartes.length}`,
+  `Sin revisión importada: ${P.length-revisados.length}`,'', 'PARTIDOS (REGISTRADOS / REFERENCIA)'];
+  S.filas.forEach(f=>{const n=P.filter(h=>h.p===f.p).length;L.push(`${nomP(f.p)}: ${n} / ${Math.round(f.c.TOTAL?.lam||0)}`);});
+  L.push('',`Alertas detectadas: ${alertas().length}. Su prioridad es orientativa.`,
+  `Cobertura: ${S.cobertura}`,
+  'Las observaciones no comprobadas y los registros de prueba no deben emplearse como conclusiones operativas.',
+  'Verificar las revisiones de prueba previamente cargadas en modo operativo antes de distribuir resultados.');
   return L.join('\n');
 }
 function vInforme() {
   const R = REF(), A = alertas(), S = subas(), top = A.slice(0, 5);
   const celda = c => c.lam == null ? `<td class="c gris">${c.x}</td>` : `<td class="c ${c.niv}">${c.x}<small>hab. ${Math.round(c.lam)}</small></td>`;
-  const LT = lectura();
-  $('#v-informe').innerHTML = `<div class="noprint"><h1>Lectura rápida</h1><p class="hint">Texto listo para pegar en WhatsApp: cuántos hay, contra el año pasado, qué se disparó y qué llama la atención.</p>
+  const LT = lectura(), LS = lecturaSupervision();
+  $('#v-informe').innerHTML = `<div class="noprint"><h1>Informe ejecutivo para Silvina</h1><p class="hint">Síntesis preliminar para compartir. Verificá los datos y excluí las revisiones de prueba antes de enviarla.</p>
       <div class="card"><pre id="lect" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LT)}</pre></div>
-      <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe de una hoja</h1></div>
+      <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja</h1></div>
     <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
     <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros) · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
