@@ -1085,7 +1085,7 @@ function hechoDe(r, src) {
   const ex = ENG.extraer(rel);
   const cat = catDe(cal, rel), hal = /HALLAZGO/.test(nc);
   const la = num(r.latitud), lo = num(r.longitud);
-  return { id, fc: fechaISO(r.fecha_carga), f: fechaISO(r.fecha_inicio_hecho) || fechaISO(r.fecha_carga), hora: horaTxt(r.hora_inicio_hecho), p, loc: String(r.localidad_hecho ?? '').trim(),
+  return { id, fechaOriginal: fechaISO(r.fecha_inicio_hecho), fc: fechaISO(r.fecha_carga), f: fechaISO(r.fecha_inicio_hecho) || fechaISO(r.fecha_carga), hora: horaTxt(r.hora_inicio_hecho), p, loc: String(r.localidad_hecho ?? '').trim(),
     dep: String(r.dependencia ?? '').trim(), la, lo, calle: vacio(r.calle) ? '' : String(r.calle).trim(), alt: vacio(r.altura) ? '' : String(r.altura).replace(/\.0$/, ''),
     car: cal.replace(/ Consumado: ?S[ií]/g, ''), cat, hal, arma: ex.arma[0] || '', mov: ex.mov[0] || '', apr: ex.apr[0] || '',
     dnis: ex.dnis.map(d => [d[0], d[3], d[4], d[5]]), doms: ex.doms.map(d => d[0]), rel, src };
@@ -1259,7 +1259,7 @@ async function cargar(files) {
   for (const f of files) {
     let enCosta = 0;
     try {
-      const n = await leerExcel(f, r => { const h = hechoDe(r, f.name); if (!h) return; enCosta++; const pv = H.get(h.id); if (pv) { act++; if (pv.asig) h.asig = pv.asig; if (pv.rev) { h.rev = pv.rev; aplicarRev(h); } } else nuevos++; H.set(h.id, h); lote.push(h); }, prog, RX_COSTA);
+      const n = await leerExcel(f, r => { const h = hechoDe(r, f.name); if (!h) return; enCosta++; const pv = H.get(h.id); if (pv) { act++; if (pv.asig) h.asig = pv.asig; if (pv.validacion) h.validacion = pv.validacion; if (pv.histValidacion) h.histValidacion = pv.histValidacion; if (pv.rev) { h.rev = pv.rev; aplicarRev(h); } } else nuevos++; H.set(h.id, h); lote.push(h); }, prog, RX_COSTA);
       leidos += n; META.files = META.files.filter(x => x.name !== f.name).concat([{ name: f.name, n, costa: enCosta, ts: new Date().toISOString() }]);
     } catch (e) { console.error(e); toast(e.message || 'No pude leer ' + f.name, true); }
     if (lote.length) { prog(`Guardando ${fmtN(lote.length)} hechos de la costa…`); for (let i = 0; i < lote.length; i += 2000) await DB.putMany('hechos', lote.slice(i, i + 2000)); lote.length = 0; }
@@ -1559,17 +1559,18 @@ function calidadPeriodo(S) {
   const hs = todos().filter(h => S.dv.includes(h.fc) && PARTIDOS.includes(h.p));
   return { total: hs.length, sinUbicacion: hs.filter(h => !ll(h)).length,
     sinHora: hs.filter(h => !h.hora).length,
-    sinFechaHecho: hs.filter(h => !h.f || !/^\d{4}-\d{2}-\d{2}$/.test(h.f)).length };
+    sinFechaHecho: hs.filter(h => !h.fechaOriginal || !/^\d{4}-\d{2}-\d{2}$/.test(h.fechaOriginal)).length };
 }
 function vRadar() {
   const R = REF(), A = alertas(), S = subas();
   const L = A.filter(a => (!FIL.tipo || a.tipo === FIL.tipo) && (!FIL.p || a.p === FIL.p));
   const P = todos().filter(prev), x7 = P.filter(h => S.dv.includes(h.fc)).length;
   const lam = S.filas.reduce((s, f) => s + (f.c.TOTAL.lam || 0), 0);
-  const uc = ultimaCarga(), q = calidadPeriodo(S);
+  const uc = ultimaCarga(), q = calidadPeriodo(S), qa = todos().filter(h => prev(h) && S.dv.includes(h.fc));
+  const qAnalisis = { n: qa.length, geo: qa.filter(h => !ll(h)).length, hora: qa.filter(h => !h.hora).length, fecha: qa.filter(h => !h.fechaOriginal).length };
   $('#v-radar').innerHTML = `<h1>Radar de la costa</h1>
     <p class="hint">Datos al ${fmtFL(R)}${uc ? ` · última carga: ${esc(uc.name)}` : ''}. El radar mira todas las denuncias de los ${PARTIDOS.length} partidos elegidos, sin operadoras. Referencia: ${S.referencia}. Cobertura: ${S.cobertura}. Los días con registros pueden tener cargas pendientes.</p>
-    <p class="hint"><b>Calidad de datos (todos los hechos de la costa en días con registros):</b> ${q.total} registros · ${q.sinUbicacion} sin coordenadas válidas · ${q.sinHora} sin hora · ${q.sinFechaHecho} sin fecha de hecho válida. Estos indicadores no certifican la integridad del archivo.</p>
+    <p class="hint"><b>Calidad de datos (todos los hechos de la costa en días con registros):</b> ${q.total} registros · ${q.sinUbicacion} sin coordenadas válidas · ${q.sinHora} sin hora · ${q.sinFechaHecho} sin fecha de hecho válida. Estos indicadores no certifican la integridad del archivo.<br><b>Calidad del análisis:</b> ${qAnalisis.n} hechos seleccionados · ${qAnalisis.geo} sin coordenadas válidas · ${qAnalisis.hora} sin hora · ${qAnalisis.fecha} sin fecha original (se usa fecha de carga como alternativa).</p>
     <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en ${S.nd} días con registros (ventana de 7 días) (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
       <div class="kpi warn"><b>${A.filter(a => a.prio === 1).length}</b><span>alertas de prioridad 1</span></div>
       <div class="kpi"><b>${A.length}</b><span>alertas en total</span></div>
@@ -1941,7 +1942,13 @@ async function importarAvances(files) {
     try {
       await leerExcel(f, r => { const id = String(r.delito_id ?? '').trim(); if (!id || !r.estado) return; const h = H.get(id); if (!h) { desconocidos++; return; }
         const ts = String(r.ultima_modificacion || ''); if (h.rev && h.rev.ultima_modificacion && ts && ts < h.rev.ultima_modificacion) { viejos++; return; }
+        const anterior = h.rev ? JSON.stringify(COLS_AV.map(c => String(h.rev[c] ?? ''))) : null;
         h.rev = {}; COLS_AV.forEach(c => { if (r[c] != null && r[c] !== '') h.rev[c] = typeof r[c] === 'number' ? r[c] : String(r[c]); });
+        const actual = JSON.stringify(COLS_AV.map(c => String(h.rev[c] ?? '')));
+        if (anterior !== null && anterior !== actual && h.validacion?.estado && h.validacion.estado !== 'Pendiente') {
+          (h.histValidacion ||= []).push({ ...h.validacion, invalidada: new Date().toISOString(), causa: 'Nueva revisión importada' });
+          h.validacion = { estado: 'Pendiente', motivo: 'Revisión modificada; requiere nueva validación' };
+        }
         if (!h.asig && h.rev.operadora) h.asig = { op: h.rev.operadora, paq: '' };
         aplicarRev(h); cambiados.push(h); ok++; }, () => {}, null);
     } catch (e) { console.error(e); toast(e.message || 'No pude leer ' + f.name, true); }
@@ -1949,6 +1956,23 @@ async function importarAvances(files) {
   for (let i = 0; i < cambiados.length; i += 2000) await DB.putMany('hechos', cambiados.slice(i, i + 2000));
   invalidar(); vEquipo(); const m = $('#avMsg'); if (m) m.textContent = `Importados ${fmtN(ok)} hechos revisados${viejos ? ` · ${viejos} más viejos que lo que ya estaba (se dejaron como estaban)` : ''}${desconocidos ? ` · ${desconocidos} que no están en este FARO` : ''}.`;
   toast('Avances importados.');
+}
+const ESTADOS_VAL = ['Pendiente', 'Validado', 'Corregir', 'En consulta', 'Excluido'];
+async function guardarValidacion(id, estado, motivo) {
+  const h = H.get(id); if (!h || !h.rev) return toast('No hay revisión para validar.', true);
+  if (!ESTADOS_VAL.includes(estado)) return;
+  if (['Corregir', 'En consulta', 'Excluido'].includes(estado) && !motivo.trim()) return toast('Escribí el motivo para este estado.', true);
+  if (h.validacion) (h.histValidacion ||= []).push({ ...h.validacion });
+  h.validacion = { estado, motivo: motivo.trim(), fecha: new Date().toISOString(), version: String(h.rev.ultima_modificacion || '') };
+  await DB.put('hechos', h); invalidar(); vEquipo(); toast('Validación guardada.');
+}
+function panelValidacion() {
+  const revisados = todos().filter(h => h.rev && h.rev.estado);
+  const conteo = Object.fromEntries(ESTADOS_VAL.map(e => [e, revisados.filter(h => (h.validacion?.estado || 'Pendiente') === e).length]));
+  const score = h => (h.rev.estado === 'Consultar' ? 100 : 0) + (h.o && h.cat !== h.o.cat ? 40 : 0) + (!ll(h) ? 20 : 0) + (!h.hora ? 10 : 0);
+  const pendientes = revisados.filter(h => (h.validacion?.estado || 'Pendiente') === 'Pendiente').sort((a,b) => score(b)-score(a)).slice(0, 40);
+  return `<h2>Control de validación</h2><div class="card"><p class="hint">Revisiones recibidas: ${revisados.length} · ${ESTADOS_VAL.map(e => `${e}: ${conteo[e]}`).join(' · ')}. Se muestran hasta 40 pendientes, priorizados por consultas, cambios de delito y datos incompletos. Ningún hecho se aprueba automáticamente.</p>
+    ${pendientes.length ? `<table class="t"><tr><th>Hecho</th><th>Operadora</th><th>Revisión</th><th>Decisión</th></tr>${pendientes.map(h => `<tr><td>${esc(h.id)} · ${fmtF(h.f)} · ${esc(capW(h.loc))}</td><td>${esc(h.rev.operadora || h.asig?.op || '')}</td><td>${esc(h.rev.estado)} · ${esc(h.rev.delito || h.cat)} <button class="lnk" data-ver="${esc(h.id)}">Relato</button></td><td><select data-val="${esc(h.id)}">${ESTADOS_VAL.map(e => `<option>${e}</option>`).join('')}</select><input data-mot="${esc(h.id)}" placeholder="Motivo (si corresponde)" aria-label="Motivo de validación"><button data-guardar="${esc(h.id)}">Guardar</button></td></tr>`).join('')}</table>` : '<p>No hay revisiones pendientes de validación.</p>'}</div>`;
 }
 function vEquipo() {
   const R = REF(), ops = META.ops || [];
@@ -1962,6 +1986,7 @@ function vEquipo() {
   const paqs = [...(META.paqs || [])].sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 24);
   $('#v-equipo').innerHTML = `<h1>Operadoras</h1>
     <p class="hint">Las operadoras revisan en <b>FARO Carga</b> los hechos nuevos de lo que analiza el radar (${esc(nomSel())}). Podés sumar o sacar operadoras cuando quieras: cada reparto usa las que estén activas.</p>
+    ${panelValidacion()}
     <h2>Equipo</h2><div class="card"><table class="t"><tr><th>Nombre</th><th>Cantidad</th><th>Activa</th><th></th></tr>
       ${ops.map((o, i) => `<tr><td><input data-opn="${i}" value="${esc(o.nom || '')}" placeholder="Nombre" style="font:13px var(--font);padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:220px"></td>
         <td><select data-opp="${i}">${PESOS.map(([v, l]) => `<option value="${v}" ${String(o.peso || 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
@@ -1976,6 +2001,11 @@ function vEquipo() {
     <h2>Cómo vienen</h2><div class="card"><table class="t"><tr><th>Operadora</th><th>Asignados</th><th>Completos</th><th>Descartados</th><th>Consultas</th><th>Faltan</th><th>Min por hecho</th><th>Último avance</th></tr>
       ${Object.entries(est).sort().map(([o, x]) => `<tr><td>${esc(o)}</td><td>${x.asig}</td><td>${x.comp}</td><td>${x.desc}</td><td>${x.cons}</td><td><b>${x.asig - x.comp - x.desc - x.cons}</b></td><td>${x.nseg ? (x.seg / x.nseg / 60).toFixed(1) : '—'}</td><td>${x.ult ? new Date(x.ult).toLocaleString('es-AR') : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="hint">Sin paquetes todavía.</td></tr>'}</table></div>
     ${cons.length ? `<h2>Consultas de las operadoras</h2><div class="card"><table class="t"><tr><th>Hecho</th><th>Operadora</th><th>Motivo</th><th></th></tr>${cons.map(h => `<tr><td>${fmtF(h.f)} · ${esc(capW(h.loc))} · ${esc(carKey(h))}</td><td>${esc(h.rev.operadora || '')}</td><td>${esc(h.rev.motivo || '')}</td><td><button class="lnk" data-ver="${esc(h.id)}">Relato</button></td></tr>`).join('')}</table></div>` : ''}`;
+  $$('[data-guardar]').forEach(b => b.onclick = () => {
+    const id = b.dataset.guardar, estado = $$('[data-val]').find(x => x.dataset.val === id)?.value || 'Pendiente';
+    const motivo = $$('[data-mot]').find(x => x.dataset.mot === id)?.value || '';
+    guardarValidacion(id, estado, motivo);
+  });
   const guardaOps = async () => { await saveMeta(); };
   $$('[data-opn]').forEach(i => i.onchange = async () => { META.ops[+i.dataset.opn].nom = i.value.trim(); await guardaOps(); vEquipo(); });
   $$('[data-opp]').forEach(i => i.onchange = async () => { META.ops[+i.dataset.opp].peso = +i.value; await guardaOps(); });
