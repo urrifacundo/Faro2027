@@ -1709,33 +1709,36 @@ function resumenOperadoras(hechos) {
 }
 
 function lectura() {
-  const S = subas(), R = REF();
-  const P = todos().filter(h => prev(h) && S.dv.includes(h.fc) && selCats().includes(h.cat));
-  const total = P.length;
-  const base = Math.round(S.filas.reduce((n,f) => n + (f.c.TOTAL?.lam || 0),0));
-  const delta = total - base;
-  const pct = base ? `${delta > 0 ? '+' : ''}${Math.round(delta/base*100)}%` : 'sin porcentaje calculable';
-  const L = ['INFORME EJECUTIVO PRELIMINAR | OPERATIVO SOL',
+  const S=subas(), R=REF();
+  const P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
+  const total=P.length, base=Math.round(S.filas.reduce((n,f)=>n+(f.c.TOTAL?.lam||0),0));
+  const dif=total-base, pct=base?Math.abs(dif/base*100).toFixed(1).replace('.',','):null;
+  const sentido=dif<0?'una disminución':dif>0?'un incremento':'un nivel sin variación neta';
+  const categorias=selCats().map(k=>{const n=P.filter(h=>h.cat===k).length;const ref=Math.round(S.filas.reduce((v,f)=>v+(f.c[k]?.lam||0),0));return {k,n,ref,d:n-ref};});
+  const zonas=S.filas.map(f=>{const n=P.filter(h=>h.p===f.p).length;const ref=Math.round(f.c.TOTAL?.lam||0);return {p:f.p,n,ref,d:n-ref};});
+  const mismo=categorias.filter(x=>dif!==0&&Math.sign(x.d)===Math.sign(dif)).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d));
+  const opuesto=categorias.filter(x=>dif!==0&&Math.sign(x.d)===-Math.sign(dif)).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d));
+  const bajas=zonas.filter(x=>x.d<0).sort((x,y)=>x.d-y.d), suben=zonas.filter(x=>x.d>0).sort((x,y)=>y.d-x.d);
+  const magnitud=n=>`${n>0?'+':''}${n}`;
+  const l=['INFORME EJECUTIVO PRELIMINAR | OPERATIVO SOL',
     `Corte: ${fmtF(R)} | Período: ${fmtF(S.a7)} al ${fmtF(R)}`,
     `Ámbito: ${PARTIDOS.length} partidos | Categorías: ${nomSel()}`,
-    `Referencia: ${S.referencia}`,''];
-  L.push('1. PANORAMA GENERAL');
-  L.push(`${total} hechos registrados en el período seleccionado. Referencia calculada: ${base}; diferencia ${delta > 0 ? '+' : ''}${delta} (${pct}).`);
-  L.push(`Cobertura: ${S.cobertura}. Los días con registros no garantizan carga completa.`);
-  if (!S.hayY) L.push('ATENCIÓN: no se dispone de comparación interanual completa; no interpretar la referencia como dato certificado del año anterior.');
-  L.push('', '2. TIPOS DE HECHO');
-  selCats().forEach(k => { const n=P.filter(h=>h.cat===k).length; const ant=Math.round(S.filas.reduce((x,f)=>x+(f.c[k]?.lam||0),0)); L.push(`${k}: ${n} registrados; referencia ${ant}; diferencia ${n-ant>0?'+':''}${n-ant}.`); });
-  L.push('', '3. DISTRIBUCIÓN TERRITORIAL');
-  const zonas=S.filas.map(f=>{const n=P.filter(h=>h.p===f.p).length;const ant=Math.round(f.c.TOTAL?.lam||0);return {p:f.p,n,ant,d:n-ant};}).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
-  zonas.slice(0,4).forEach(z=>L.push(`${nomP(z.p)}: ${z.n} hechos; referencia ${z.ant}; diferencia ${z.d>0?'+':''}${z.d}.`));
-  L.push('Las diferencias son descriptivas y pueden estar afectadas por variaciones de carga y bases pequeñas.');
-  const a=alertas().filter(x=>x.tipo!=='persona' && x.tipo!=='patente').slice(0,3);
-  L.push('', '4. SEÑALES PARA REVISIÓN');
-  L.push(a.length ? `${a.length} alertas territoriales o de variación seleccionadas para revisión en FARO; no implican causalidad ni vinculación comprobada entre hechos.` : 'No hay señales seleccionadas en esta vista.');
-  L.push('', '5. CONCLUSIÓN PRELIMINAR');
-  L.push(`En los ${S.nd} días con registros se contabilizaron ${total} hechos de las categorías seleccionadas, frente a una referencia de ${base}. Las diferencias por partido y tipo requieren contrastar integridad de carga, relatos y modalidades antes de atribuir causas.`);
-  L.push('Este texto es preliminar. No incorpora observaciones de operadoras sin comprobación y no reemplaza el análisis exhaustivo.');
-  return L.join('\n');
+    `Referencia: ${S.referencia}`,'','1. SÍNTESIS EJECUTIVA'];
+  l.push(`Durante el período se registraron ${total} hechos de las categorías seleccionadas, frente a ${base} de referencia. La diferencia de ${magnitud(dif)} hechos representa ${sentido}${pct!==null?` del ${pct}%`:''} respecto de esa referencia.`);
+  if(mismo.length){const x=mismo[0];const contrib=Math.abs(dif)>0?Math.round(Math.abs(x.d)/Math.abs(dif)*100):0;
+    l.push(`El principal aporte al cambio neto corresponde a ${x.k.toLowerCase()}: ${x.n} hechos frente a ${x.ref}, una diferencia de ${magnitud(x.d)} (${contrib}% de la variación neta).`);
+    if(opuesto.length)l.push(`En sentido contrario, ${opuesto[0].k.toLowerCase()} presenta ${magnitud(opuesto[0].d)} hechos respecto de su referencia.`);
+  }else l.push('No se identifica una categoría dominante que explique una variación neta.');
+  l.push('','2. LECTURA TERRITORIAL');
+  if(bajas.length)l.push(`Los principales descensos absolutos se observan en ${bajas.slice(0,3).map(x=>`${nomP(x.p)} (${magnitud(x.d)})`).join(', ')}.`);
+  if(suben.length)l.push(`En contraste, se registran incrementos en ${suben.slice(0,3).map(x=>`${nomP(x.p)} (${magnitud(x.d)}; ${x.n} actuales frente a ${x.ref} de referencia)`).join(', ')}.`);
+  if(!bajas.length&&!suben.length)l.push('No se registran diferencias netas por partido.');
+  if(suben.some(x=>x.ref<5))l.push('Los aumentos sobre referencias inferiores a cinco hechos deben interpretarse con especial cautela por el reducido volumen.');
+  l.push('','3. ALCANCE Y CONCLUSIÓN PRELIMINAR');
+  l.push(`La comparación refleja diferencias en los registros disponibles, no demuestra por sí misma cambios en el riesgo ni sus causas. Cobertura: ${S.cobertura}. La integridad de las cargas no está verificada.`);
+  if(!S.hayY)l.push('La comparación interanual no está completa: verificar la referencia antes de comunicar conclusiones.');
+  l.push('Corresponde contrastar cobertura equivalente, relatos y modalidades antes de atribuir motivos a las variaciones. Las revisiones y observaciones de prueba no se incorporan a esta interpretación.');
+  return l.join('\n');
 }
 function lecturaSupervision() {
   const S=subas(), R=REF(), P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
