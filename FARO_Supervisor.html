@@ -1559,7 +1559,7 @@ function calidadPeriodo(S) {
   const hs = todos().filter(h => S.dv.includes(h.fc) && PARTIDOS.includes(h.p));
   return { total: hs.length, sinUbicacion: hs.filter(h => !ll(h)).length,
     sinHora: hs.filter(h => !h.hora).length,
-    sinFechaHecho: hs.filter(h => !h.fechaOriginal || !/^\d{4}-\d{2}-\d{2}$/.test(h.fechaOriginal)).length };
+    sinFechaHecho: hs.filter(h => h.fechaOriginal === '' || (h.fechaOriginal != null && !/^\d{4}-\d{2}-\d{2}$/.test(h.fechaOriginal))).length, legado: hs.filter(h => h.fechaOriginal == null).length };
 }
 function vRadar() {
   const R = REF(), A = alertas(), S = subas();
@@ -1567,10 +1567,10 @@ function vRadar() {
   const P = todos().filter(prev), x7 = P.filter(h => S.dv.includes(h.fc)).length;
   const lam = S.filas.reduce((s, f) => s + (f.c.TOTAL.lam || 0), 0);
   const uc = ultimaCarga(), q = calidadPeriodo(S), qa = todos().filter(h => prev(h) && S.dv.includes(h.fc));
-  const qAnalisis = { n: qa.length, geo: qa.filter(h => !ll(h)).length, hora: qa.filter(h => !h.hora).length, fecha: qa.filter(h => !h.fechaOriginal).length };
+  const qAnalisis = { n: qa.length, geo: qa.filter(h => !ll(h)).length, hora: qa.filter(h => !h.hora).length, fecha: qa.filter(h => h.fechaOriginal === '').length, legado: qa.filter(h => h.fechaOriginal == null).length };
   $('#v-radar').innerHTML = `<h1>Radar de la costa</h1>
     <p class="hint">Datos al ${fmtFL(R)}${uc ? ` · última carga: ${esc(uc.name)}` : ''}. El radar mira todas las denuncias de los ${PARTIDOS.length} partidos elegidos, sin operadoras. Referencia: ${S.referencia}. Cobertura: ${S.cobertura}. Los días con registros pueden tener cargas pendientes.</p>
-    <p class="hint"><b>Calidad de datos (todos los hechos de la costa en días con registros):</b> ${q.total} registros · ${q.sinUbicacion} sin coordenadas válidas · ${q.sinHora} sin hora · ${q.sinFechaHecho} sin fecha de hecho válida. Estos indicadores no certifican la integridad del archivo.<br><b>Calidad del análisis:</b> ${qAnalisis.n} hechos seleccionados · ${qAnalisis.geo} sin coordenadas válidas · ${qAnalisis.hora} sin hora · ${qAnalisis.fecha} sin fecha original (se usa fecha de carga como alternativa).</p>
+    <p class="hint"><b>Calidad de datos (todos los hechos de la costa en días con registros):</b> ${q.total} registros · ${q.sinUbicacion} sin coordenadas válidas · ${q.sinHora} sin hora · ${q.sinFechaHecho} sin fecha de hecho válida · ${q.legado} registros anteriores a este control (pendientes de verificar). Estos indicadores no certifican la integridad del archivo.<br><b>Calidad del análisis:</b> ${qAnalisis.n} hechos seleccionados · ${qAnalisis.geo} sin coordenadas válidas · ${qAnalisis.hora} sin hora · ${qAnalisis.fecha} sin fecha original comprobada (se usa fecha de carga como alternativa) · ${qAnalisis.legado} registros antiguos sin verificación del campo original.</p>
     <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en ${S.nd} días con registros (ventana de 7 días) (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
       <div class="kpi warn"><b>${A.filter(a => a.prio === 1).length}</b><span>alertas de prioridad 1</span></div>
       <div class="kpi"><b>${A.length}</b><span>alertas en total</span></div>
@@ -1971,9 +1971,17 @@ function panelValidacion() {
   const conteo = Object.fromEntries(ESTADOS_VAL.map(e => [e, revisados.filter(h => (h.validacion?.estado || 'Pendiente') === e).length]));
   const score = h => (h.rev.estado === 'Consultar' ? 100 : 0) + (h.o && h.cat !== h.o.cat ? 40 : 0) + (!ll(h) ? 20 : 0) + (!h.hora ? 10 : 0);
   const pendientes = revisados.filter(h => (h.validacion?.estado || 'Pendiente') === 'Pendiente').sort((a,b) => score(b)-score(a)).slice(0, 40);
-  return `<h2>Control de validación</h2><div class="card"><p class="hint">Revisiones recibidas: ${revisados.length} · ${ESTADOS_VAL.map(e => `${e}: ${conteo[e]}`).join(' · ')}. Se muestran hasta 40 pendientes, priorizados por consultas, cambios de delito y datos incompletos. Ningún hecho se aprueba automáticamente.</p>
-    ${pendientes.length ? `<table class="t"><tr><th>Hecho</th><th>Operadora</th><th>Revisión</th><th>Decisión</th></tr>${pendientes.map(h => `<tr><td>${esc(h.id)} · ${fmtF(h.f)} · ${esc(capW(h.loc))}</td><td>${esc(h.rev.operadora || h.asig?.op || '')}</td><td>${esc(h.rev.estado)} · ${esc(h.rev.delito || h.cat)} <button class="lnk" data-ver="${esc(h.id)}">Relato</button></td><td><select data-val="${esc(h.id)}">${ESTADOS_VAL.map(e => `<option>${e}</option>`).join('')}</select><input data-mot="${esc(h.id)}" placeholder="Motivo (si corresponde)" aria-label="Motivo de validación"><button data-guardar="${esc(h.id)}">Guardar</button></td></tr>`).join('')}</table>` : '<p>No hay revisiones pendientes de validación.</p>'}</div>`;
+  const decididos = revisados.filter(h => h.validacion?.estado && h.validacion.estado !== 'Pendiente').sort((a,b) => (b.validacion.fecha || '').localeCompare(a.validacion.fecha || '')).slice(0, 20);
+  const ficha = (h, anterior = false) => `<details style="border-bottom:1px solid #ddd;padding:10px 0"><summary style="cursor:pointer"><b>${esc(h.rev.operadora || h.asig?.op || 'Operadora')}</b> · ${fmtF(h.f)} · ${esc(capW(h.loc))} · ${esc(h.rev.delito || h.cat)} · ${esc(h.validacion?.estado && anterior ? h.validacion.estado : h.rev.estado)}</summary>
+    <div style="padding:12px 0"><p>Hecho ${esc(h.id)} · ${esc(h.dep || '')} · Estado de revisión: ${esc(h.rev.estado)} · Modalidad: ${esc(h.rev.modalidad || 'Sin dato')}</p>
+    <p>${esc(h.rev.resena || 'Sin reseña de operadora')}</p><button type="button" class="lnk" data-ver="${esc(h.id)}">Ver relato original</button>
+    ${anterior ? `<p>Última decisión: ${esc(h.validacion.estado)} · ${esc(h.validacion.motivo || 'Sin motivo')} · ${esc(h.validacion.fecha || 'Sin fecha')}</p><p>Historial: ${(h.histValidacion || []).length} decisiones anteriores</p><details><summary>Ver historial</summary>${(h.histValidacion || []).map(v => `<p>${esc(v.fecha || '')} · ${esc(v.estado || '')} · ${esc(v.motivo || '')}${v.causa ? ' · ' + esc(v.causa) : ''}</p>`).join('') || '<p>Sin decisiones anteriores</p>'}</details>` : ''}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px"><label>Estado <select data-val="${esc(h.id)}">${ESTADOS_VAL.map(e => `<option ${anterior && e === h.validacion.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></label><label>Motivo <input data-mot="${esc(h.id)}" placeholder="Obligatorio al corregir, consultar o excluir" value="${anterior ? esc(h.validacion.motivo || '') : ''}"></label><button type="button" data-guardar="${esc(h.id)}">Guardar decisión</button></div></div></details>`;
+  return `<h2>Control de validación</h2><div class="card"><p class="hint">Revisiones recibidas: ${revisados.length} · ${ESTADOS_VAL.map(e => `${e}: ${conteo[e]}`).join(' · ')}. Se muestran hasta 40 pendientes priorizados. Ningún hecho se aprueba automáticamente.</p>
+    <h3>Pendientes</h3>${pendientes.map(h => ficha(h)).join('') || '<p>Sin pendientes.</p>'}
+    <h3>Últimas decisiones (hasta 20)</h3>${decididos.map(h => ficha(h, true)).join('') || '<p>Todavía no hay decisiones.</p>'}</div>`;
 }
+
 function vEquipo() {
   const R = REF(), ops = META.ops || [];
   const candidato = META.paqHasta ? addD(META.paqHasta, 1) : (R ? addD(R, -1) : '');
