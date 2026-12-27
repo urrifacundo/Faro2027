@@ -1259,7 +1259,7 @@ async function cargar(files) {
   for (const f of files) {
     let enCosta = 0;
     try {
-      const n = await leerExcel(f, r => { const h = hechoDe(r, f.name); if (!h) return; enCosta++; const pv = H.get(h.id); if (pv) { act++; if (pv.asig) h.asig = pv.asig; if (pv.validacion) h.validacion = pv.validacion; if (pv.histValidacion) h.histValidacion = pv.histValidacion; if (pv.rev) { h.rev = pv.rev; aplicarRev(h); } } else nuevos++; H.set(h.id, h); lote.push(h); }, prog, RX_COSTA);
+      const n = await leerExcel(f, r => { const h = hechoDe(r, f.name); if (!h) return; enCosta++; const pv = H.get(h.id); if (pv) { act++; if (pv.asig) h.asig = pv.asig; if (pv.validacion) h.validacion = pv.validacion; if (pv.obsComprobada) h.obsComprobada = pv.obsComprobada; if (pv.histValidacion) h.histValidacion = pv.histValidacion; if (pv.rev) { h.rev = pv.rev; aplicarRev(h); } } else nuevos++; H.set(h.id, h); lote.push(h); }, prog, RX_COSTA);
       leidos += n; META.files = META.files.filter(x => x.name !== f.name).concat([{ name: f.name, n, costa: enCosta, ts: new Date().toISOString() }]);
     } catch (e) { console.error(e); toast(e.message || 'No pude leer ' + f.name, true); }
     if (lote.length) { prog(`Guardando ${fmtN(lote.length)} hechos de la costa…`); for (let i = 0; i < lote.length; i += 2000) await DB.putMany('hechos', lote.slice(i, i + 2000)); lote.length = 0; }
@@ -1950,6 +1950,7 @@ async function importarAvances(files) {
           h.validacion = { estado: 'Pendiente', motivo: 'Revisión modificada; requiere nueva validación' };
         }
         if (!h.asig && h.rev.operadora) h.asig = { op: h.rev.operadora, paq: '' };
+        if (h.obsComprobada && h.obsComprobada.texto !== (h.rev.observacion || '')) h.obsComprobada = null;
         aplicarRev(h); cambiados.push(h); ok++; }, () => {}, null);
     } catch (e) { console.error(e); toast(e.message || 'No pude leer ' + f.name, true); }
   }
@@ -1974,7 +1975,9 @@ function panelValidacion() {
   const decididos = revisados.filter(h => h.validacion?.estado && h.validacion.estado !== 'Pendiente').sort((a,b) => (b.validacion.fecha || '').localeCompare(a.validacion.fecha || '')).slice(0, 20);
   const ficha = (h, anterior = false) => `<details style="border-bottom:1px solid #ddd;padding:10px 0"><summary style="cursor:pointer"><b>${esc(h.rev.operadora || h.asig?.op || 'Operadora')}</b> · ${fmtF(h.f)} · ${esc(capW(h.loc))} · ${esc(h.rev.delito || h.cat)} · ${esc(h.validacion?.estado && anterior ? h.validacion.estado : h.rev.estado)}</summary>
     <div style="padding:12px 0"><p>Hecho ${esc(h.id)} · ${esc(h.dep || '')} · Estado de revisión: ${esc(h.rev.estado)} · Modalidad: ${esc(h.rev.modalidad || 'Sin dato')}</p>
-    <p><b>Consulta de la operadora:</b> ${esc(h.rev.motivo || 'Sin consulta registrada')}</p><p>${esc(h.rev.resena || 'Sin reseña de operadora')}</p><p><b>Observación relevante:</b> ${esc(h.rev.observacion || 'No registrada')}</p><button type="button" class="lnk" data-ver="${esc(h.id)}">Ver relato original</button>
+    <p><b>Consulta de la operadora:</b> ${esc(h.rev.motivo || 'Sin consulta registrada')}</p><p>${esc(h.rev.resena || 'Sin reseña de operadora')}</p><p><b>Observación relevante (no verificada automáticamente):</b> ${esc(h.rev.observacion || 'No registrada')}
+    ${h.rev.observacion ? `<label style="margin-left:12px"><input type="checkbox" data-obsval="${esc(h.id)}" ${h.obsComprobada?.texto === h.rev.observacion ? 'checked' : ''}> Comprobada por supervisor</label>` : ''}</p>
+    <p class="hint"><b>Control de calidad:</b> ${[!ll(h) ? 'Sin coordenadas válidas' : '', !h.hora ? 'Sin hora' : '', !h.rev.delito ? 'Sin clasificación de operadora' : '', h.rev.estado === 'Consultar' && !h.rev.motivo ? 'Consulta sin motivo' : ''].filter(Boolean).join(' · ') || 'Sin incidencias básicas detectadas'}.</p><button type="button" class="lnk" data-ver="${esc(h.id)}">Ver relato original</button>
     ${anterior ? `<p>Última decisión: ${esc(h.validacion.estado)} · ${esc(h.validacion.motivo || 'Sin motivo')} · ${esc(h.validacion.fecha || 'Sin fecha')}</p><p>Historial: ${(h.histValidacion || []).length} decisiones anteriores</p><details><summary>Ver historial</summary>${(h.histValidacion || []).map(v => `<p>${esc(v.fecha || '')} · ${esc(v.estado || '')} · ${esc(v.motivo || '')}${v.causa ? ' · ' + esc(v.causa) : ''}</p>`).join('') || '<p>Sin decisiones anteriores</p>'}</details>` : ''}
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px"><label>Estado <select data-val="${esc(h.id)}">${ESTADOS_VAL.map(e => `<option ${anterior && e === h.validacion.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></label><label>Motivo <input data-mot="${esc(h.id)}" placeholder="Obligatorio al corregir, consultar o excluir" value="${anterior ? esc(h.validacion.motivo || '') : ''}"></label><button type="button" data-guardar="${esc(h.id)}">Guardar decisión</button></div></div></details>`;
   return `<h2>Control de validación</h2><div class="card"><p class="hint">Revisiones recibidas: ${revisados.length} · Completas: ${revisados.filter(h => h.rev.estado === 'Completo').length} · Consultas: ${revisados.filter(h => h.rev.estado === 'Consultar').length} · Decisiones de supervisión: ${revisados.filter(h => h.validacion?.estado && h.validacion.estado !== 'Pendiente').length}. Las revisiones completas no requieren tu aprobación. Se muestran hasta 40 consultas enviadas por las operadoras, y las últimas decisiones. Ningún hecho se aprueba automáticamente.</p>
@@ -2019,6 +2022,11 @@ function vEquipo() {
       ${Object.entries(est).sort().map(([o, x]) => `<tr><td>${esc(o)}</td><td>${x.asig}</td><td>${x.comp}</td><td>${x.desc}</td><td>${x.cons}</td><td><b>${x.asig - x.comp - x.desc - x.cons}</b></td><td>${x.nseg ? (x.seg / x.nseg / 60).toFixed(1) : '—'}</td><td>${x.ult ? new Date(x.ult).toLocaleString('es-AR') : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="hint">Sin paquetes todavía.</td></tr>'}</table></div>
     ${cons.length ? `<h2>Consultas de las operadoras</h2><div class="card"><table class="t"><tr><th>Hecho</th><th>Operadora</th><th>Motivo</th><th></th></tr>${cons.map(h => `<tr><td>${fmtF(h.f)} · ${esc(capW(h.loc))} · ${esc(carKey(h))}</td><td>${esc(h.rev.operadora || '')}</td><td>${esc(h.rev.motivo || '')}</td><td><button class="lnk" data-ver="${esc(h.id)}">Relato</button></td></tr>`).join('')}</table></div>` : ''}`;
   $('#exportRespuestas').onclick = exportarRespuestas;
+  $$('[data-obsval]').forEach(i => i.onchange = async () => {
+    const h = H.get(i.dataset.obsval); if (!h || !h.rev?.observacion) return;
+    h.obsComprobada = i.checked ? { texto: h.rev.observacion, fecha: new Date().toISOString() } : null;
+    await DB.put('hechos', h); toast(i.checked ? 'Observación marcada como comprobada.' : 'Observación pendiente de comprobación.');
+  });
   $$('[data-guardar]').forEach(b => b.onclick = () => {
     const id = b.dataset.guardar, estado = $$('[data-val]').find(x => x.dataset.val === id)?.value || 'Pendiente';
     const motivo = $$('[data-mot]').find(x => x.dataset.mot === id)?.value || '';

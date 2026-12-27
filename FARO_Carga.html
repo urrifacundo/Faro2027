@@ -1356,6 +1356,7 @@ function detalle() {
       <div style="width:100%;padding:10px;border:1px solid #b9b2a4;border-radius:8px;margin-top:8px"><label for="consultaTipo">Tipo de duda</label>
       <select id="consultaTipo"><option value="">Seleccionar motivo…</option><option>Clasificación del delito</option><option>Modalidad del hecho</option><option>Fecha u horario</option><option>Ubicación</option><option>Datos contradictorios</option><option>Otro</option></select>
       <label for="consultaTexto">¿Qué necesitás que revise el supervisor?</label><textarea id="consultaTexto" rows="3" style="width:100%;max-width:650px" placeholder="Explicá la duda concreta y qué dato no pudiste confirmar"></textarea>
+      <p id="consultaContexto" class="hint" aria-live="polite">Elegí el motivo para ver los datos que FARO tiene registrados.</p>
       <small>La consulta se incluye en el Excel de avance. No se envía automáticamente: tenés que exportar y compartir el archivo.</small></div>
       <select id="bDesc"><option value="">Descartar…</option><option>Repetido</option><option>De otro partido</option><option>No es un delito de los que se analizan</option><option>Otro motivo</option></select>
       ${h.mot ? `<span class="hint">Motivo: ${esc(h.mot)}</span>` : ''}</div>`;
@@ -1364,7 +1365,26 @@ function detalle() {
   $('#obsRelevante').oninput = e => { h.obs = e.target.value.slice(0, 1500); guardar(h); };
   $('#bOk').onclick = () => cerrar('Completo');
   $('#respArchivo').onchange = e => { if (e.target.files.length) importarRespuestas(e.target.files[0]); };
-  $('#bCons').onclick = () => { const tipo = $('#consultaTipo').value, texto = $('#consultaTexto').value.trim(); if (!tipo || texto.length < 8) return toast('Elegí el tipo de duda y explicala en al menos 8 caracteres.', true); cerrar('Consultar', tipo + ': ' + texto); };
+  const contextoConsulta = () => {
+    const tipo = $('#consultaTipo').value;
+    const info = tipo === 'Ubicación' ? `Coordenadas disponibles: ${isFinite(h.la2) ? h.la2 : h.la}, ${isFinite(h.lo2) ? h.lo2 : h.lo}. Estado: ${h.ubic || 'Sin confirmar'}. Indicá qué dato es dudoso.`
+      : tipo === 'Fecha u horario' ? `Fecha registrada: ${h.f || 'sin fecha'}; hora: ${h.hora || 'sin hora'}. Indicá qué parte del relato contradice esos datos.`
+      : tipo === 'Clasificación del delito' ? `Clasificación actual: ${h.f2.delito || h.cat}. Indicá qué clasificación alternativa considerás y por qué.`
+      : tipo === 'Modalidad del hecho' ? `Modalidad actual: ${h.f2.modal || 'sin dato'}. Indicá qué no coincide con el relato.`
+      : 'Describí la duda concreta y los datos que la fundamentan.';
+    $('#consultaContexto').textContent = info;
+  };
+  $('#consultaTipo').onchange = contextoConsulta; contextoConsulta();
+  $('#bCons').onclick = () => {
+    const tipo = $('#consultaTipo').value, texto = $('#consultaTexto').value.trim();
+    if (!tipo || texto.length < 8) return toast('Elegí el tipo de duda y explicala en al menos 8 caracteres.', true);
+    const t = N(texto);
+    const geo = /COORDENAD|UBICACION|LATITUD|LONGITUD|MAPA|DIRECCION/.test(t);
+    const fecha = /FECHA|HORA|HORARIO|DIA/.test(t);
+    if (tipo !== 'Ubicación' && geo && !confirm('La consulta menciona ubicación o coordenadas, pero elegiste otra categoría. ¿Querés continuar igualmente?')) return;
+    if (tipo !== 'Fecha u horario' && fecha && !geo && !confirm('La consulta menciona fecha u horario, pero elegiste otra categoría. ¿Querés continuar igualmente?')) return;
+    cerrar('Consultar', tipo + ': ' + texto);
+  };
   $('#bDesc').onchange = e => { let m = e.target.value; if (!m) return; if (m === 'Otro motivo') { m = prompt('Motivo del descarte:') || ''; if (!m.trim()) { e.target.value = ''; return; } } cerrar('Descartar', m); };
   // mapa
   if (MAPA) { MAPA.remove(); MAPA = null; }
