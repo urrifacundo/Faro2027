@@ -1746,18 +1746,21 @@ function lectura() {
   elegidas.forEach((a,i)=>{
     if(a.tipo==='racha'){
       const fechas=a.hs.map(h=>h.f||h.fc).filter(Boolean).sort();
-      const horasValidas=a.hs.map(h=>String(h.hora||'')).filter(t=>/^([01]\d|2[0-3]):[0-5]\d/.test(t)).sort();
+      const horasValidas=a.hs.map(h=>String(h.hora||'')).filter(t=>/^([01]\d|2[0-3]):[0-5]\d/.test(t)&&t!=='00:00').sort();
+      const medianoches=a.hs.filter(h=>String(h.hora||'')==='00:00').length;
       const coords=a.hs.map(h=>ll(h)).filter(Boolean);
+      const ids=a.hs.map(h=>String(h.id||'').trim()).filter(Boolean);
+      const posiblesDuplicados=ids.length-new Set(ids).size;
       let maxDist=0;for(let j=0;j<coords.length;j++)for(let k=j+1;k<coords.length;k++)maxDist=Math.max(maxDist,km(coords[j],coords[k]));
       const tipos=Object.entries(a.hs.reduce((m,h)=>(m[h.cat]=(m[h.cat]||0)+1,m),{})).map(([k,n])=>`${k}: ${n}`).join(', ');
-      const horario=horasValidas.length?` Horarios conocidos: ${horasValidas[0]} a ${horasValidas[horasValidas.length-1]} (${horasValidas.length}/${a.n} registros).`: ' Horarios no disponibles.';
-      l.push(`${i+1}. Concentración territorial en ${a.loc} (${nomP(a.p)}): ${a.n} hechos próximos${fechas.length?` entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}`:''}. Composición: ${tipos||'no disponible'}.${horario} Coordenadas válidas: ${coords.length}/${a.n}; distancia máxima entre pares georreferenciados: ${coords.length>=2?`${Math.round(maxDist*1000)} m`:'no calculable'}. Fundamento: proximidad espacial y temporal. Pendiente: contrastar ubicaciones, horarios y relatos; no se presume vinculación.`);
+      const horario=horasValidas.length?` Horarios conocidos: ${horasValidas[0]} a ${horasValidas[horasValidas.length-1]} (${horasValidas.length}/${a.n} registros).`: ' Horarios no disponibles o pendientes de verificar.';
+      l.push(`${i+1}. Concentración territorial en ${a.loc} (${nomP(a.p)}): ${a.n} hechos próximos${fechas.length?` entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}`:''}. Composición: ${tipos||'no disponible'}.${horario} ${medianoches?`${medianoches} registros con hora 00:00 pendiente de confirmar como hora original.`:''} Coordenadas válidas: ${coords.length}/${a.n}; distancia máxima entre pares georreferenciados: ${coords.length>=2?`${Math.round(maxDist*1000)} m`:'no calculable'}. ${posiblesDuplicados?`Advertencia: ${posiblesDuplicados} identificadores repetidos dentro del grupo; revisar posibles duplicaciones.`:'Los identificadores del grupo no presentan repeticiones detectadas; esto no descarta duplicados con otros identificadores.'} Fundamento: proximidad espacial y temporal. Pendiente: contrastar ubicaciones, horarios y relatos; no se presume vinculación.`);
     }else if(a.tipo==='suba'){
       const z=zonas.find(z=>z.p===a.p);
-      const contraste=z&&z.d<0?` Aunque el partido registra ${z.d} hechos netos respecto de su referencia, esta dependencia o categoría presenta un incremento.`:'';
+      const contraste=z&&z.d<0?` Aunque ${nomP(a.p)} registra ${Math.abs(z.d)} hechos menos en el conjunto del partido, la dependencia o categoría seleccionada presenta un incremento que requiere revisión específica.`:'';
       l.push(`${i+1}. Variación en ${a.dep||nomP(a.p)} (${a.catl||'total'}): ${a.x} hechos frente a ${Math.round(a.lam)} de referencia; diferencia +${Math.round(a.diferencia)}. Fundamento: incremento absoluto de al menos tres hechos con referencia de al menos tres. Pendiente: comprobar cobertura equivalente y composición; no implica tendencia confirmada.${contraste}`);
     }else{
-      l.push(`${i+1}. ${a.tipo==='lugar'?'Reiteración de lugar':'Coincidencias descriptivas'}: ${a.n} registros en ${a.dir}, ${a.loc||nomP(a.p)}. Fundamento: coincidencia automática. Pendiente: comprobar que sean episodios independientes y revisar circunstancias y relatos.`);
+      l.push(`${i+1}. ${a.tipo==='lugar'?'Reiteración de lugar':'Coincidencias descriptivas'}: ${a.n} registros en ${a.dir}, ${a.loc||nomP(a.p)}. Fundamento: coincidencia automática de dirección. Pendiente: comprobar que sean episodios independientes, descartar duplicaciones y revisar circunstancias y relatos.`);
     }
   });
   l.push('','4. ALCANCE Y CONCLUSIÓN PRELIMINAR');
