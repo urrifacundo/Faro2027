@@ -1721,7 +1721,7 @@ function lectura() {
   const bajas=zonas.filter(x=>x.d<0).sort((x,y)=>x.d-y.d), suben=zonas.filter(x=>x.d>0).sort((x,y)=>y.d-x.d);
   const magnitud=n=>`${n>0?'+':''}${n}`;
   const l=['INFORME EJECUTIVO PRELIMINAR | OPERATIVO SOL',
-    `Corte: ${fmtF(R)} | Período: ${fmtF(S.a7)} al ${fmtF(R)}`,
+    `Corte: ${fmtF(R)}/${R.slice(0,4)} | Período: ${fmtF(S.a7)}/${S.a7.slice(0,4)} al ${fmtF(R)}/${R.slice(0,4)}`,
     `Ámbito: ${PARTIDOS.length} partidos | Categorías: ${nomSel()}`,
     `Referencia: ${S.referencia}`,'','1. SÍNTESIS EJECUTIVA'];
   l.push(`Durante el período se registraron ${total} hechos de las categorías seleccionadas, frente a ${base} de referencia. La diferencia de ${magnitud(dif)} hechos representa ${sentido}${pct!==null?` del ${pct}%`:''} respecto de esa referencia.`);
@@ -1732,10 +1732,37 @@ function lectura() {
   l.push('','2. LECTURA TERRITORIAL');
   if(bajas.length)l.push(`Los principales descensos absolutos se observan en ${bajas.slice(0,3).map(x=>`${nomP(x.p)} (${magnitud(x.d)})`).join(', ')}.`);
   if(suben.length)l.push(`En contraste, se registran incrementos en ${suben.slice(0,3).map(x=>`${nomP(x.p)} (${magnitud(x.d)}; ${x.n} actuales frente a ${x.ref} de referencia)`).join(', ')}.`);
+  if(bajas.length&&suben.length)l.push('La evolución territorial no es uniforme: los descensos en algunos partidos conviven con incrementos en otros.');
   if(!bajas.length&&!suben.length)l.push('No se registran diferencias netas por partido.');
   if(suben.some(x=>x.ref<5))l.push('Los aumentos sobre referencias inferiores a cinco hechos deben interpretarse con especial cautela por el reducido volumen.');
-  l.push('','3. ALCANCE Y CONCLUSIÓN PRELIMINAR');
-  l.push(`La comparación refleja diferencias en los registros disponibles, no demuestra por sí misma cambios en el riesgo ni sus causas. Cobertura: ${S.cobertura}. La integridad de las cargas no está verificada.`);
+  l.push('','3. SITUACIONES QUE MERECEN REVISIÓN');
+  // Diversidad de situaciones: primero concentraciones, luego aumentos y otros indicios no personales.
+  const candidatas=alertas().filter(a=>['racha','lugar','suba','firma'].includes(a.tipo));
+  const puntuacion=a=>a.tipo==='racha'?40+(a.n||0):a.tipo==='lugar'?30+(a.n||0):a.tipo==='suba'?20+Math.min(10,Math.max(0,a.diferencia||0)):10+(a.n||0);
+  candidatas.sort((a,b)=>puntuacion(b)-puntuacion(a));
+  const elegidas=[], usadas=new Set();
+  for(const a of candidatas){
+    if(elegidas.length>=3)break;
+    const grupo=a.tipo==='racha'||a.tipo==='lugar'?'territorial':a.tipo;
+    const lugar=String(a.p||'')+'|'+String(a.dep||a.loc||'');
+    const clave=grupo+'|'+lugar;
+    if(usadas.has(clave))continue;
+    usadas.add(clave);elegidas.push(a);
+  }
+  if(!elegidas.length)l.push('No se identificaron alertas elegibles para este resumen; consultar el Radar para el detalle.');
+  elegidas.forEach((a,i)=>{
+    const titulo=a.tipo==='suba'?`${a.dep||nomP(a.p)}: ${a.catl||'variación'} (${a.x} frente a ${Math.round(a.lam||0)} de referencia)`:
+      a.tipo==='racha'?`Concentración territorial en ${a.loc||nomP(a.p)}: ${a.n} hechos próximos`:
+      a.tipo==='lugar'?`Reiteración de lugar en ${a.loc||nomP(a.p)}: ${a.n} hechos`:
+      `Coincidencias de características en ${Array.isArray(a.locs)?a.locs.join(', '):nomP(a.p)}`;
+    const razon=a.tipo==='suba'?'Variación cuantitativa que requiere verificar cobertura y composición.':
+      a.tipo==='racha'?'Proximidad espacial y temporal registrada, sin relación comprobada entre hechos.':
+      a.tipo==='lugar'?'Coincidencia de dirección registrada, pendiente de comprobar independencia de los episodios.':
+      'Coincidencias descriptivas automáticas, pendientes de lectura de los relatos.';
+    l.push(`${i+1}. ${titulo}. ${razon} Revisar registros originales antes de concluir que existe un patrón.`);
+  });
+  l.push('','4. ALCANCE Y CONCLUSIÓN PRELIMINAR');
+  l.push(`La comparación refleja diferencias en los registros disponibles, no demuestra por sí misma cambios en el riesgo ni sus causas. Cobertura: ${S.cobertura}.`);
   if(!S.hayY)l.push('La comparación interanual no está completa: verificar la referencia antes de comunicar conclusiones.');
   l.push('Corresponde contrastar cobertura equivalente, relatos y modalidades antes de atribuir motivos a las variaciones. Las revisiones y observaciones de prueba no se incorporan a esta interpretación.');
   return l.join('\n');
