@@ -1224,7 +1224,7 @@ function resena(h, f) {
   return `${cuerpo.replace(/,\s*,/g, ',').replace(/ ,/g, ',')}${ex ? '; ' + ex : ''}. ${h.hora || ''}${h.hora ? ' · ' : ''}${[capW(h.calle) + (h.alt ? ' ' + h.alt : ''), capW(h.loc)].filter(x => x.trim()).join(', ')}.`.replace(/\s+/g, ' ');
 }
 const COLS_PAQ = ['faro_paquete', 'faro_operadora', 'delito_id', 'fecha_carga', 'dependencia', 'fecha_inicio_hecho', 'hora_inicio_hecho', 'partido_hecho', 'localidad_hecho', 'latitud', 'longitud', 'calle', 'altura', 'calificaciones', 'relato'];
-const COLS_AV = ['delito_id', 'operadora', 'estado', 'motivo', 'delito', 'modalidad', 'arma', 'autores', 'movilidad', 'objeto', 'aprehendidos', 'turista', 'alquiler', 'playa', 'ubicacion', 'latitud', 'longitud', 'resena', 'segundos', 'ultima_modificacion'];
+const COLS_AV = ['delito_id', 'operadora', 'estado', 'motivo', 'delito', 'modalidad', 'arma', 'autores', 'movilidad', 'objeto', 'aprehendidos', 'turista', 'alquiler', 'playa', 'ubicacion', 'latitud', 'longitud', 'resena', 'observacion', 'segundos', 'ultima_modificacion'];
 
 /* =====================================================================
    FARO Carga · para las operadoras
@@ -1267,12 +1267,24 @@ function enviarAvance() {
   if (!hs.length) return toast('Todavía no revisaste ningún hecho.', true);
   const rows = hs.map(h => ({ delito_id: h.id, operadora: META.op || '', estado: h.est, motivo: h.mot || '', delito: h.f2.delito || '', modalidad: h.f2.modal || '', arma: h.f2.arma || '', autores: h.f2.naut || '',
     movilidad: h.f2.movil || '', objeto: h.f2.obj || '', aprehendidos: h.f2.apr || '', turista: h.f2.turista || '', alquiler: h.f2.alquiler || '', playa: h.f2.playa || '',
-    ubicacion: h.ubic || 'Confirmada', latitud: isFinite(h.la2) ? h.la2 : (isFinite(h.la) ? h.la : ''), longitud: isFinite(h.lo2) ? h.lo2 : (isFinite(h.lo) ? h.lo : ''), resena: h.est === 'Completo' ? resena(h, h.f2) : '', segundos: Math.round(h.seg || 0), ultima_modificacion: h.ts || '' }));
+    ubicacion: h.ubic || 'Confirmada', latitud: isFinite(h.la2) ? h.la2 : (isFinite(h.la) ? h.la : ''), longitud: isFinite(h.lo2) ? h.lo2 : (isFinite(h.lo) ? h.lo : ''), resena: h.est === 'Completo' ? resena(h, h.f2) : '', observacion: h.obs || '', segundos: Math.round(h.seg || 0), ultima_modificacion: h.ts || '' }));
   const hoy = new Date().toISOString().slice(0, 10);
   bajar(XLW.write([{ name: 'Avance', rows, cols: COLS_AV, widths: { resena: 70, motivo: 30 } }]), `FARO_avance_${(META.op || 'operadora').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_')}_${hoy}.xlsx`);
   toast(`Avance con ${rows.length} hechos revisados. Mandalo al supervisor.`);
 }
 
+async function importarRespuestas(file) {
+  let n = 0;
+  try {
+    await leerExcel(file, r => {
+      const h = H.get(String(r.delito_id || '').trim());
+      if (!h || (r.operadora && META.op && String(r.operadora).trim() !== META.op)) return;
+      h.respuestaSupervisor = { estado: String(r.estado_supervisor || ''), texto: String(r.respuesta || ''), fecha: String(r.fecha_respuesta || '') };
+      guardar(h); n++;
+    }, () => {}, null);
+    toast(`Respuestas asociadas: ${n}`); detalle();
+  } catch(e) { console.error(e); toast('No pude leer el archivo de respuestas.', true); }
+}
 /* ---------- guardar el hecho ---------- */
 function tiempo(h) { if (T0) { h.seg = (h.seg || 0) + Math.min(1800, (Date.now() - T0) / 1000); T0 = Date.now(); } }
 async function cerrar(estado, motivo) {
@@ -1335,8 +1347,11 @@ function detalle() {
       <p id="ubEst" class="${dudosa(h) && !h.ubic ? 'dif' : 'mut'}">${h.ubic ? 'Ubicación: ' + h.ubic : dudosa(h) ? 'Ubicación dudosa: confirmala o movela.' : 'Si el punto está bien, no hace falta tocar nada.'}</p>
       <p class="hint">Para corregir: arrastrá el punto o tocá el lugar correcto en el mapa.</p>
       <button class="btn sm sec" id="ubOk">Confirmar ubicación</button> <button class="btn sm sec" id="ubNo">Sin ubicación</button></div></div>
+    <div style="margin:12px 0;padding:12px;border:1px solid #aaa;border-radius:8px"><label for="obsRelevante"><b>Observación relevante (opcional)</b></label><p class="hint">Solo si detectaste una particularidad que merezca revisión. No hace falta completarla en todos los hechos.</p><textarea id="obsRelevante" rows="3" style="width:100%" placeholder="Describí únicamente lo observado, sin suponer relaciones entre hechos">${esc(h.obs || '')}</textarea></div>
     <div id="aviso" class="aviso" hidden></div>
     <div class="acc"><button class="btn" id="bOk">Guardar y siguiente</button>
+      <div style="width:100%;margin:10px 0"><label for="respArchivo"><b>Abrir respuestas del supervisor (Excel)</b></label><input type="file" id="respArchivo" accept=".xlsx"><small>Las respuestas se asocian por identificador de hecho. No cambian automáticamente tu clasificación.</small></div>
+      ${h.respuestaSupervisor ? `<p class="hint"><b>Respuesta del supervisor (${esc(h.respuestaSupervisor.estado)}):</b> ${esc(h.respuestaSupervisor.texto)}</p>` : ''}
       <button class="btn sec" id="bCons">Enviar consulta al supervisor</button>
       <div style="width:100%;padding:10px;border:1px solid #b9b2a4;border-radius:8px;margin-top:8px"><label for="consultaTipo">Tipo de duda</label>
       <select id="consultaTipo"><option value="">Seleccionar motivo…</option><option>Clasificación del delito</option><option>Modalidad del hecho</option><option>Fecha u horario</option><option>Ubicación</option><option>Datos contradictorios</option><option>Otro</option></select>
@@ -1346,7 +1361,9 @@ function detalle() {
       ${h.mot ? `<span class="hint">Motivo: ${esc(h.mot)}</span>` : ''}</div>`;
   $$('#det select[data-k]').forEach(s => s.onchange = async () => { const k = s.dataset.k; f[k] = s.value; if (k === 'delito') { const m = MODS_F[f.delito]; if (!m || !m.includes(f.modal)) f.modal = (h.sug.modal && m && m.includes(h.sug.modal.v)) ? h.sug.modal.v : ''; tiempo(h); await guardar(h); detalle(); return; }
     $('#res').textContent = resena(h, f); AVISO = ''; $('#aviso').hidden = true; tiempo(h); await guardar(h); if (k === 'modal') detalle(); });
+  $('#obsRelevante').oninput = e => { h.obs = e.target.value.slice(0, 1500); guardar(h); };
   $('#bOk').onclick = () => cerrar('Completo');
+  $('#respArchivo').onchange = e => { if (e.target.files.length) importarRespuestas(e.target.files[0]); };
   $('#bCons').onclick = () => { const tipo = $('#consultaTipo').value, texto = $('#consultaTexto').value.trim(); if (!tipo || texto.length < 8) return toast('Elegí el tipo de duda y explicala en al menos 8 caracteres.', true); cerrar('Consultar', tipo + ': ' + texto); };
   $('#bDesc').onchange = e => { let m = e.target.value; if (!m) return; if (m === 'Otro motivo') { m = prompt('Motivo del descarte:') || ''; if (!m.trim()) { e.target.value = ''; return; } } cerrar('Descartar', m); };
   // mapa

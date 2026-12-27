@@ -1239,7 +1239,7 @@ function resena(h, f) {
   return `${cuerpo.replace(/,\s*,/g, ',').replace(/ ,/g, ',')}${ex ? '; ' + ex : ''}. ${h.hora || ''}${h.hora ? ' · ' : ''}${[capW(h.calle) + (h.alt ? ' ' + h.alt : ''), capW(h.loc)].filter(x => x.trim()).join(', ')}.`.replace(/\s+/g, ' ');
 }
 const COLS_PAQ = ['faro_paquete', 'faro_operadora', 'delito_id', 'fecha_carga', 'dependencia', 'fecha_inicio_hecho', 'hora_inicio_hecho', 'partido_hecho', 'localidad_hecho', 'latitud', 'longitud', 'calle', 'altura', 'calificaciones', 'relato'];
-const COLS_AV = ['delito_id', 'operadora', 'estado', 'motivo', 'delito', 'modalidad', 'arma', 'autores', 'movilidad', 'objeto', 'aprehendidos', 'turista', 'alquiler', 'playa', 'ubicacion', 'latitud', 'longitud', 'resena', 'segundos', 'ultima_modificacion'];
+const COLS_AV = ['delito_id', 'operadora', 'estado', 'motivo', 'delito', 'modalidad', 'arma', 'autores', 'movilidad', 'objeto', 'aprehendidos', 'turista', 'alquiler', 'playa', 'ubicacion', 'latitud', 'longitud', 'resena', 'observacion', 'segundos', 'ultima_modificacion'];
 
 const DB = abrirDB('FARO');
 const selCats = () => (META.cats && META.cats.length ? META.cats : CAT_DEF);
@@ -1974,14 +1974,23 @@ function panelValidacion() {
   const decididos = revisados.filter(h => h.validacion?.estado && h.validacion.estado !== 'Pendiente').sort((a,b) => (b.validacion.fecha || '').localeCompare(a.validacion.fecha || '')).slice(0, 20);
   const ficha = (h, anterior = false) => `<details style="border-bottom:1px solid #ddd;padding:10px 0"><summary style="cursor:pointer"><b>${esc(h.rev.operadora || h.asig?.op || 'Operadora')}</b> · ${fmtF(h.f)} · ${esc(capW(h.loc))} · ${esc(h.rev.delito || h.cat)} · ${esc(h.validacion?.estado && anterior ? h.validacion.estado : h.rev.estado)}</summary>
     <div style="padding:12px 0"><p>Hecho ${esc(h.id)} · ${esc(h.dep || '')} · Estado de revisión: ${esc(h.rev.estado)} · Modalidad: ${esc(h.rev.modalidad || 'Sin dato')}</p>
-    <p><b>Consulta de la operadora:</b> ${esc(h.rev.motivo || 'Sin consulta registrada')}</p><p>${esc(h.rev.resena || 'Sin reseña de operadora')}</p><button type="button" class="lnk" data-ver="${esc(h.id)}">Ver relato original</button>
+    <p><b>Consulta de la operadora:</b> ${esc(h.rev.motivo || 'Sin consulta registrada')}</p><p>${esc(h.rev.resena || 'Sin reseña de operadora')}</p><p><b>Observación relevante:</b> ${esc(h.rev.observacion || 'No registrada')}</p><button type="button" class="lnk" data-ver="${esc(h.id)}">Ver relato original</button>
     ${anterior ? `<p>Última decisión: ${esc(h.validacion.estado)} · ${esc(h.validacion.motivo || 'Sin motivo')} · ${esc(h.validacion.fecha || 'Sin fecha')}</p><p>Historial: ${(h.histValidacion || []).length} decisiones anteriores</p><details><summary>Ver historial</summary>${(h.histValidacion || []).map(v => `<p>${esc(v.fecha || '')} · ${esc(v.estado || '')} · ${esc(v.motivo || '')}${v.causa ? ' · ' + esc(v.causa) : ''}</p>`).join('') || '<p>Sin decisiones anteriores</p>'}</details>` : ''}
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px"><label>Estado <select data-val="${esc(h.id)}">${ESTADOS_VAL.map(e => `<option ${anterior && e === h.validacion.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></label><label>Motivo <input data-mot="${esc(h.id)}" placeholder="Obligatorio al corregir, consultar o excluir" value="${anterior ? esc(h.validacion.motivo || '') : ''}"></label><button type="button" data-guardar="${esc(h.id)}">Guardar decisión</button></div></div></details>`;
   return `<h2>Control de validación</h2><div class="card"><p class="hint">Revisiones recibidas: ${revisados.length} · Completas: ${revisados.filter(h => h.rev.estado === 'Completo').length} · Consultas: ${revisados.filter(h => h.rev.estado === 'Consultar').length} · Decisiones de supervisión: ${revisados.filter(h => h.validacion?.estado && h.validacion.estado !== 'Pendiente').length}. Las revisiones completas no requieren tu aprobación. Se muestran hasta 40 consultas enviadas por las operadoras, y las últimas decisiones. Ningún hecho se aprueba automáticamente.</p>
     <h3>Consultas que requieren tu intervención (${pendientes.length} visibles)</h3>${pendientes.map(h => ficha(h)).join('') || '<p>No hay consultas abiertas.</p>'}
-    <h3>Últimas decisiones (hasta 20)</h3>${decididos.map(h => ficha(h, true)).join('') || '<p>Todavía no hay decisiones.</p>'}</div>`;
+    <p><button type="button" id="exportRespuestas">Descargar respuestas a consultas (Excel)</button></p><h3>Últimas decisiones (hasta 20)</h3>${decididos.map(h => ficha(h, true)).join('') || '<p>Todavía no hay decisiones.</p>'}</div>`;
 }
 
+function exportarRespuestas() {
+  const rows = todos().filter(h => h.rev?.estado === 'Consultar' && h.validacion?.estado && h.validacion.estado !== 'Pendiente').map(h => ({
+    delito_id: h.id, operadora: h.rev.operadora || h.asig?.op || '', estado_supervisor: h.validacion.estado,
+    respuesta: h.validacion.motivo || '', fecha_respuesta: h.validacion.fecha || ''
+  }));
+  if (!rows.length) return toast('Todavía no hay respuestas de consultas para exportar.', true);
+  bajar(XLW.write([{ name: 'Respuestas', rows, cols: ['delito_id','operadora','estado_supervisor','respuesta','fecha_respuesta'], widths: { respuesta: 65 } }]), 'FARO_respuestas_supervisor.xlsx');
+  toast(`Exportadas ${rows.length} respuestas. Compartí el archivo con las operadoras correspondientes.`);
+}
 function vEquipo() {
   const R = REF(), ops = META.ops || [];
   const candidato = META.paqHasta ? addD(META.paqHasta, 1) : (R ? addD(R, -1) : '');
@@ -2009,6 +2018,7 @@ function vEquipo() {
     <h2>Cómo vienen</h2><div class="card"><table class="t"><tr><th>Operadora</th><th>Asignados</th><th>Completos</th><th>Descartados</th><th>Consultas</th><th>Faltan</th><th>Min por hecho</th><th>Último avance</th></tr>
       ${Object.entries(est).sort().map(([o, x]) => `<tr><td>${esc(o)}</td><td>${x.asig}</td><td>${x.comp}</td><td>${x.desc}</td><td>${x.cons}</td><td><b>${x.asig - x.comp - x.desc - x.cons}</b></td><td>${x.nseg ? (x.seg / x.nseg / 60).toFixed(1) : '—'}</td><td>${x.ult ? new Date(x.ult).toLocaleString('es-AR') : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="hint">Sin paquetes todavía.</td></tr>'}</table></div>
     ${cons.length ? `<h2>Consultas de las operadoras</h2><div class="card"><table class="t"><tr><th>Hecho</th><th>Operadora</th><th>Motivo</th><th></th></tr>${cons.map(h => `<tr><td>${fmtF(h.f)} · ${esc(capW(h.loc))} · ${esc(carKey(h))}</td><td>${esc(h.rev.operadora || '')}</td><td>${esc(h.rev.motivo || '')}</td><td><button class="lnk" data-ver="${esc(h.id)}">Relato</button></td></tr>`).join('')}</table></div>` : ''}`;
+  $('#exportRespuestas').onclick = exportarRespuestas;
   $$('[data-guardar]').forEach(b => b.onclick = () => {
     const id = b.dataset.guardar, estado = $$('[data-val]').find(x => x.dataset.val === id)?.value || 'Pendiente';
     const motivo = $$('[data-mot]').find(x => x.dataset.mot === id)?.value || '';
