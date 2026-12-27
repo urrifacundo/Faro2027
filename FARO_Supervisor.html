@@ -1736,30 +1736,23 @@ function lectura() {
   if(!bajas.length&&!suben.length)l.push('No se registran diferencias netas por partido.');
   if(suben.some(x=>x.ref<5))l.push('Los aumentos sobre referencias inferiores a cinco hechos deben interpretarse con especial cautela por el reducido volumen.');
   l.push('','3. SITUACIONES QUE MERECEN REVISIÓN');
-  // Diversidad de situaciones: primero concentraciones, luego aumentos y otros indicios no personales.
+  // Máximo una selección por clase analítica, sin completar cupos artificialmente.
   const candidatas=alertas().filter(a=>['racha','lugar','suba','firma'].includes(a.tipo));
-  const puntuacion=a=>a.tipo==='racha'?40+(a.n||0):a.tipo==='lugar'?30+(a.n||0):a.tipo==='suba'?20+Math.min(10,Math.max(0,a.diferencia||0)):10+(a.n||0);
-  candidatas.sort((a,b)=>puntuacion(b)-puntuacion(a));
-  const elegidas=[], usadas=new Set();
-  for(const a of candidatas){
-    if(elegidas.length>=3)break;
-    const grupo=a.tipo==='racha'||a.tipo==='lugar'?'territorial':a.tipo;
-    const lugar=String(a.p||'')+'|'+String(a.dep||a.loc||'');
-    const clave=grupo+'|'+lugar;
-    if(usadas.has(clave))continue;
-    usadas.add(clave);elegidas.push(a);
-  }
-  if(!elegidas.length)l.push('No se identificaron alertas elegibles para este resumen; consultar el Radar para el detalle.');
+  const concentraciones=candidatas.filter(a=>a.tipo==='racha'&&a.n>=3&&a.loc&&Array.isArray(a.hs)&&a.hs.length>=3).sort((a,b)=>(b.n||0)-(a.n||0));
+  const incrementos=candidatas.filter(a=>a.tipo==='suba'&&a.x!=null&&a.lam!=null&&a.diferencia>=3&&a.lam>=3).sort((a,b)=>(b.diferencia||0)-(a.diferencia||0));
+  const otras=candidatas.filter(a=>(a.tipo==='lugar'||a.tipo==='firma')&&a.n>=2).sort((a,b)=>(b.n||0)-(a.n||0));
+  const elegidas=[concentraciones[0],incrementos[0],otras[0]].filter(Boolean);
+  if(!elegidas.length)l.push('No hay alertas con fundamentos suficientes para este resumen.');
   elegidas.forEach((a,i)=>{
-    const titulo=a.tipo==='suba'?`${a.dep||nomP(a.p)}: ${a.catl||'variación'} (${a.x} frente a ${Math.round(a.lam||0)} de referencia)`:
-      a.tipo==='racha'?`Concentración territorial en ${a.loc||nomP(a.p)}: ${a.n} hechos próximos`:
-      a.tipo==='lugar'?`Reiteración de lugar en ${a.loc||nomP(a.p)}: ${a.n} hechos`:
-      `Coincidencias de características en ${Array.isArray(a.locs)?a.locs.join(', '):nomP(a.p)}`;
-    const razon=a.tipo==='suba'?'Variación cuantitativa que requiere verificar cobertura y composición.':
-      a.tipo==='racha'?'Proximidad espacial y temporal registrada, sin relación comprobada entre hechos.':
-      a.tipo==='lugar'?'Coincidencia de dirección registrada, pendiente de comprobar independencia de los episodios.':
-      'Coincidencias descriptivas automáticas, pendientes de lectura de los relatos.';
-    l.push(`${i+1}. ${titulo}. ${razon} Revisar registros originales antes de concluir que existe un patrón.`);
+    if(a.tipo==='racha'){
+      const fechas=a.hs.map(h=>h.fc).filter(Boolean).sort();
+      const tipos=Object.entries(a.hs.reduce((m,h)=>(m[h.cat]=(m[h.cat]||0)+1,m),{})).map(([k,n])=>`${k}: ${n}`).join(', ');
+      l.push(`${i+1}. Concentración territorial en ${a.loc} (${nomP(a.p)}): ${a.n} hechos próximos${fechas.length?` entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}`:''}. Composición: ${tipos||'no disponible'}. Fundamento: proximidad espacial y temporal. Pendiente: verificar coordenadas, relatos y posibles coincidencias de modalidad; no se presume vinculación.`);
+    }else if(a.tipo==='suba'){
+      l.push(`${i+1}. Variación en ${a.dep||nomP(a.p)} (${a.catl||'total'}): ${a.x} hechos frente a ${Math.round(a.lam)} de referencia; diferencia +${Math.round(a.diferencia)}. Fundamento: incremento absoluto de al menos tres hechos con referencia de al menos tres. Pendiente: comprobar cobertura equivalente y composición; no implica tendencia confirmada.`);
+    }else{
+      l.push(`${i+1}. ${a.tipo==='lugar'?'Reiteración de lugar':'Coincidencias descriptivas'}: ${a.n} registros en ${a.loc||nomP(a.p)||'el área analizada'}. Fundamento: coincidencia automática. Pendiente: comprobar que sean episodios independientes y revisar circunstancias y relatos.`);
+    }
   });
   l.push('','4. ALCANCE Y CONCLUSIÓN PRELIMINAR');
   l.push(`La comparación refleja diferencias en los registros disponibles, no demuestra por sí misma cambios en el riesgo ni sus causas. Cobertura: ${S.cobertura}.`);
