@@ -1246,7 +1246,7 @@ const selCats = () => (META.cats && META.cats.length ? META.cats : CAT_DEF);
 const nomSel = () => { const l = CAT_ALL.filter(([k]) => selCats().includes(k)).map(([, l]) => l.toLowerCase()); return l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l.at(-1) : l[0] || ''; };
 const CATS_ = () => CAT_ALL.filter(([k]) => selCats().includes(k)).concat(selCats().length > 1 ? [['TOTAL', 'Total']] : []);
 let H = new Map();
-let META = { files: [], alertas: {}, ref: '', ops: [], paqs: [] };
+let META = { files: [], alertas: {}, ref: '', modoComparacion: 'calendario', ops: [], paqs: [] };
 const saveMeta = () => DB.put('meta', META, 'meta');
 const carKey = h => h._ck || (h._ck = (() => { const ps = String(h.car || '').split(';').map(x => x.split(' - ')[0].replace(/\s+/g, ' ').trim()).filter(Boolean); if (!ps.length) return '(sin carátula)';
   const objetivo = h.cat === 'MOTO' ? ['AUTOMOTOR', 'ROBO', 'HURTO'] : [h.cat]; for (const o of objetivo) { const p = ps.find(x => ENG.catCalif(x) === o); if (p) return p; } return ps[0]; })());
@@ -1278,6 +1278,16 @@ const fechaMax = () => memo('fmax', () => todos().reduce((m, h) => h.fc > m ? h.
 const REF = () => META.ref || fechaMax();
 const dias = () => memo('dias', () => { const o = {}; todos().forEach(h => { o[h.fc] = (o[h.fc] || 0) + 1; }); return o; });
 const cubierto = (a, b) => { const d = dias(); let c = 0, t = 0; for (let x = a; x <= b; x = addD(x, 1)) { t++; if ((d[x] || 0) > 0) c++; } return t && c / t >= 0.85; };
+// Comparación interanual explícita: fechas calendario o mismos días de semana (52 semanas).
+const fechaAnterior = (fecha) => {
+  if ((META.modoComparacion || 'calendario') === 'semana') return addD(fecha, -364);
+  const y = Number(fecha.slice(0, 4)) - 1, md = fecha.slice(5);
+  // El 29 de febrero no existe en la mayoría de los años anteriores.
+  return md === '02-29' ? `${y}-02-28` : `${y}-${md}`;
+};
+const descripcionComparacion = () => (META.modoComparacion || 'calendario') === 'semana'
+  ? 'mismos días de la semana (52 semanas antes)'
+  : 'mismas fechas calendario del año anterior';
 const enRango = (h, a, b) => h.fc >= a && h.fc <= b;
 const ultimaCarga = () => memo('ucarga', () => { const fs = [...META.files].sort((a, b) => a.ts.localeCompare(b.ts)); return fs.at(-1) || null; });
 
@@ -1288,8 +1298,9 @@ function subas() {
     const a7 = addD(R, -6), b4a = addD(R, -34), b4b = addD(R, -7), ya = addD(R, -370), yb = addD(R, -364);
     // si en los últimos 7 días no hay crudo de todos los días (ej. recién se cargó del 18 al 21), se comparan solo los días cargados
     const D = dias(), dv = []; for (let x = a7; x <= R; x = addD(x, 1)) if ((D[x] || 0) > 0) dv.push(x);
-    const nd = dv.length || 7, enV = new Set(dv), enY = new Set(dv.map(x => addD(x, -364)));
-    const hayY = dv.length > 0 && dv.every(x => (D[addD(x, -364)] || 0) > 0), hay4 = cubierto(b4a, b4b);
+    const nd = dv.length, enV = new Set(dv), enY = new Set(dv.map(fechaAnterior));
+    const hayY = dv.length > 0 && dv.every(x => (D[fechaAnterior(x)] || 0) > 0), hay4 = nd === 7 && cubierto(b4a, b4b);
+    const cobertura = nd === 7 ? '7/7 días con registros (integridad no verificada)' : `${nd}/7 días con registros; período incompleto`; 
     const P = todos().filter(prev);
     const evalua = (x, b4, by) => {
       const lam = by != null ? by : b4 != null ? b4 : null; if (lam == null) return { x, lam: null, niv: 'gris' };
@@ -1300,7 +1311,7 @@ function subas() {
     const contar = (f) => { const x = P.filter(h => f(h) && enV.has(h.fc)).length, b4 = hay4 ? P.filter(h => f(h) && enRango(h, b4a, b4b)).length / 4 * nd / 7 : null, by = hayY ? P.filter(h => f(h) && enY.has(h.fc)).length : null; return evalua(x, b4, by); };
     const filas = PARTIDOS.map(p => ({ p, c: Object.fromEntries(CATS_().map(([k]) => [k, contar(h => h.p === p && (k === 'TOTAL' || h.cat === k))])) }));
     const deps = [...new Set(P.map(h => h.dep))].filter(Boolean).map(d => ({ d, p: moda(P.filter(h => h.dep === d).map(h => h.p)), r: contar(h => h.dep === d) })).filter(x => x.r.niv === 'rojo' || x.r.niv === 'amar');
-    return { filas, deps, R, hayY, hay4, a7: dv[0] || a7, nd, dv };
+    return { filas, deps, R, hayY, hay4, a7, nd, dv, cobertura, referencia: hayY ? descripcionComparacion() : hay4 ? 'promedio de las 4 semanas anteriores' : 'sin referencia comparable' };
   });
 }
 
@@ -1542,21 +1553,23 @@ function alHTML(a, conTabla) {
 function vRadar() {
   const R = REF(), A = alertas(), S = subas();
   const L = A.filter(a => (!FIL.tipo || a.tipo === FIL.tipo) && (!FIL.p || a.p === FIL.p));
-  const P = todos().filter(prev), x7 = P.filter(h => enRango(h, S.a7, R)).length;
+  const P = todos().filter(prev), x7 = P.filter(h => S.dv.includes(h.fc)).length;
   const lam = S.filas.reduce((s, f) => s + (f.c.TOTAL.lam || 0), 0);
   const uc = ultimaCarga();
   $('#v-radar').innerHTML = `<h1>Radar de la costa</h1>
-    <p class="hint">Datos al ${fmtFL(R)}${uc ? ` · última carga: ${esc(uc.name)}` : ''}. El radar mira todas las denuncias de los ${PARTIDOS.length} partidos elegidos, sin operadoras. ${S.hayY ? 'Compara contra la misma semana de la temporada pasada.' : S.hay4 ? 'Compara contra las 4 semanas anteriores (la temporada pasada no está cargada para esta semana).' : 'Todavía no hay semanas anteriores para comparar.'}</p>
-    <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en los últimos ${S.nd} días (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
+    <p class="hint">Datos al ${fmtFL(R)}${uc ? ` · última carga: ${esc(uc.name)}` : ''}. El radar mira todas las denuncias de los ${PARTIDOS.length} partidos elegidos, sin operadoras. Referencia: ${S.referencia}. Cobertura: ${S.cobertura}. Los días con registros pueden tener cargas pendientes.</p>
+    <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en ${S.nd} días con registros (ventana de 7 días) (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
       <div class="kpi warn"><b>${A.filter(a => a.prio === 1).length}</b><span>alertas de prioridad 1</span></div>
       <div class="kpi"><b>${A.length}</b><span>alertas en total</span></div>
       <div class="kpi"><b>${Object.values(META.alertas || {}).filter(u => u.util === 'Sí').length} / ${Object.keys(META.alertas || {}).length}</b><span>alertas que sirvieron (de las evaluadas)</span></div></div>
     <div class="filtros noprint"><label class="hint">Fecha del radar</label><input type="date" id="fRef" value="${R}" max="${fechaMax()}">
+      <label class="hint" for="fModo">Comparación</label><select id="fModo"><option value="calendario" ${(META.modoComparacion || 'calendario') === 'calendario' ? 'selected' : ''}>Mismas fechas del año anterior</option><option value="semana" ${META.modoComparacion === 'semana' ? 'selected' : ''}>Mismos días de semana (52 semanas)</option></select>
       <select id="fTipo"><option value="">Todos los tipos</option>${Object.entries(TIPO_TXT).map(([k, l]) => `<option value="${k}" ${FIL.tipo === k ? 'selected' : ''}>${l} (${A.filter(a => a.tipo === k).length})</option>`).join('')}</select>
       <select id="fP"><option value="">Todos los partidos</option>${PARTIDOS.map(p => `<option value="${p}" ${FIL.p === p ? 'selected' : ''}>${PCORTO[p]}</option>`).join('')}</select>
       <span class="hint">${L.length} alertas</span></div>
     ${L.length ? L.slice(0, 80).map(a => alHTML(a, true)).join('') : '<div class="card">Sin alertas con estos filtros.</div>'}`;
   $('#fRef').onchange = e => { META.ref = e.target.value === fechaMax() ? '' : e.target.value; saveMeta(); invalidar(); render(); };
+  $('#fModo').onchange = e => { META.modoComparacion = e.target.value; saveMeta(); invalidar(); render(); };
   $('#fTipo').onchange = e => { FIL.tipo = e.target.value; vRadar(); };
   $('#fP').onchange = e => { FIL.p = e.target.value; vRadar(); };
   enlazar($('#v-radar'));
@@ -1649,7 +1662,7 @@ function resumenOperadoras(hechos) {
 
 function lectura() {
   const S = subas(), R = REF(), P = todos().filter(h => prev(h) && S.dv.includes(h.fc));
-  const enY = new Set(S.dv.map(x => addD(x, -364)));
+  const enY = new Set(S.dv.map(fechaAnterior));
   const PY = S.hayY ? todos().filter(h => prev(h) && enY.has(h.fc)) : [];
   const cuenta = L => ({
     ROBO: L.filter(h => h.cat === 'ROBO').length,
@@ -1672,15 +1685,14 @@ function lectura() {
   };
   const tot = cuenta(P);
   const lamT = Math.round(S.filas.reduce((a, f) => a + (f.c.TOTAL?.lam ?? f.c[selCats()[0]]?.lam ?? 0), 0));
-  const refLbl = S.hayY ? 'mismo período del año pasado' : 'promedio habitual (últimas 4 semanas)';
-  const periodoLbl = S.nd < 7
-    ? `Del ${fmtF(S.dv[0])} al ${fmtF(R)} (${S.nd} días)`
-    : `Últimos 7 días (al ${fmtF(R)})`;
+  const refLbl = S.referencia;
+  const periodoLbl = `Del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros)`;
 
   const L = [];
   L.push('*INFORME EJECUTIVO · CORREDOR ATLÁNTICO*');
   L.push(`Período: ${periodoLbl}`);
   L.push(`Referencia: ${refLbl}`);
+  L.push(`Cobertura: ${S.cobertura}. La presencia de registros no garantiza carga completa.`);
   L.push('');
   L.push('*SITUACIÓN GENERAL*');
   if (lamT) {
@@ -1800,10 +1812,10 @@ function vInforme() {
       <div class="card"><pre id="lect" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LT)}</pre></div>
       <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe de una hoja</h1></div>
     <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
-    <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · ${S.nd < 7 ? `del ${fmtF(S.dv[0])} al ${fmtF(R)}` : 'últimos 7 días'} · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
+    <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros) · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
     <h2>Alertas principales</h2>${top.length ? top.map(a => alHTML(a, false)).join('') : '<p class="hint">Sin alertas.</p>'}${A.length > top.length ? `<p class="hint">Hay ${A.length - top.length} alertas más en FARO.</p>` : ''}
-    <p class="hint">Comparación: ${S.hayY ? 'misma semana de la temporada pasada' : 'promedio de las 4 semanas anteriores'}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;enlazar($('#v-informe'));
+    <p class="hint">Comparación: ${S.referencia}; ${S.cobertura}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;enlazar($('#v-informe'));
 }
 // carátulas dentro de las categorías elegidas, con cuántas hay
 const carList = () => memo('carlist', () => { const o = {}; todos().forEach(h => { if (!selCats().includes(h.cat)) return; const c = carKey(h); (o[c] ||= [0, {}]); o[c][0]++; o[c][1][h.cat] = (o[c][1][h.cat] || 0) + 1; });
@@ -1836,7 +1848,7 @@ function vCarga() {
   $('#conHal').onchange = e => { META.conHallazgos = e.target.checked; guardarSel(); };
   $('#carTodas').onclick = () => { META.excl = []; guardarSel(); };
   $('#carDet').ontoggle = e => { CAR_OPEN = e.target.open; };
-  $('#borrar').onclick = async () => { if (!confirm('¿Borrar todos los datos de FARO de esta computadora?')) return; await DB.clear(); H = new Map(); META = { files: [], alertas: {}, ref: '' }; invalidar(); render();};
+  $('#borrar').onclick = async () => { if (!confirm('¿Borrar todos los datos de FARO de esta computadora?')) return; await DB.clear(); H = new Map(); META = { files: [], alertas: {}, ref: '', modoComparacion: 'calendario' }; invalidar(); render();};
 }
 
 /* ---------- inicio ---------- */
