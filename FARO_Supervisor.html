@@ -725,6 +725,7 @@ mark.a{background:#F6D3CF}mark.m{background:#D7E6F5}
   <nav class="tabs"><button data-tab="radar">Radar</button><button data-tab="semaforo">Semáforo</button><button data-tab="mapa">Mapa</button><button data-tab="informe">Informe</button><button data-tab="equipo">Operadoras</button><button data-tab="carga">Carga</button></nav>
   <div id="estado"></div>
 </header>
+<div id="modoBanner" style="padding:10px 18px;font:600 14px system-ui;background:#e4f0e8;color:#123b2d;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span id="modoEtiqueta">MODO OPERATIVO · Datos reales</span><a id="modoEnlace" href="?modo=prueba" style="color:inherit;text-decoration:underline">Cambiar a modo prueba</a></div>
 <main>
   <section id="v-radar" hidden></section><section id="v-semaforo" hidden></section><section id="v-mapa" hidden></section><section id="v-informe" hidden></section><section id="v-carga" hidden></section><section id="v-equipo" hidden></section>
 </main>
@@ -1143,7 +1144,7 @@ const XLW = (() => {
 
   return { write };
 })();
-const bajar = (blob, nombre) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
+const bajar = (blob, nombre) => { if (MODO_PRUEBA) nombre = 'PRUEBA_' + nombre; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
 
 /* ---------- campos que revisa la operadora, sugerencias y reseña ---------- */
 const DELITOS_F = [['ROBO', 'Robo'], ['HURTO', 'Hurto'], ['MOTO', 'Robo o hurto de moto'], ['AUTOMOTOR', 'Robo o hurto de auto o camioneta'], ['LESIONES', 'Lesiones o amenazas'], ['NARCOMENUDEO', 'Venta de droga'], ['ESTAFA', 'Estafa'], ['HOMICIDIO', 'Homicidio'], ['OTROS', 'Otro delito']];
@@ -1241,7 +1242,41 @@ function resena(h, f) {
 const COLS_PAQ = ['faro_paquete', 'faro_operadora', 'delito_id', 'fecha_carga', 'dependencia', 'fecha_inicio_hecho', 'hora_inicio_hecho', 'partido_hecho', 'localidad_hecho', 'latitud', 'longitud', 'calle', 'altura', 'calificaciones', 'relato'];
 const COLS_AV = ['delito_id', 'operadora', 'estado', 'motivo', 'delito', 'modalidad', 'arma', 'autores', 'movilidad', 'objeto', 'aprehendidos', 'turista', 'alquiler', 'playa', 'ubicacion', 'latitud', 'longitud', 'resena', 'observacion', 'segundos', 'ultima_modificacion'];
 
-const DB = abrirDB('FARO');
+const MODO_PRUEBA = new URLSearchParams(location.search).get('modo') === 'prueba';
+
+// Control de acceso de conveniencia al entorno de prueba. No es seguridad de servidor.
+const CLAVE_PRUEBA_SHA = '6103354a9338a675f29c50bdbdaed4c5fd23e8653d63ec3367a01070cbe59074';
+async function verificarClavePrueba(valor) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(valor));
+  return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, '0')).join('') === CLAVE_PRUEBA_SHA;
+}
+function pedirClavePrueba() {
+  if (!MODO_PRUEBA) return Promise.resolve();
+  return new Promise(resolve => {
+    const capa = document.createElement('div');
+    capa.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#16202a;display:grid;place-items:center;padding:20px;font:16px system-ui;color:#16202a';
+    capa.innerHTML = `<form style="background:#fff;border-radius:14px;padding:24px;width:min(100%,400px);display:grid;gap:14px"><h2 style="margin:0">FARO · Modo prueba</h2><p style="margin:0">Introducí la contraseña para acceder a la base de pruebas.</p><label>Contraseña <input id="claveModoPrueba" type="password" autocomplete="off" required style="display:block;width:100%;padding:10px;margin-top:6px"></label><p id="errorModoPrueba" role="alert" style="color:#b3261e;margin:0"></p><button type="submit" style="padding:12px;background:#16202a;color:#fff;border:0;border-radius:8px">Entrar a pruebas</button><button id="salirModoPrueba" type="button" style="padding:10px">Volver a modo operativo</button></form>`;
+    document.body.appendChild(capa);
+    capa.querySelector('#salirModoPrueba').onclick = () => { location.href = location.pathname; };
+    capa.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const input = capa.querySelector('#claveModoPrueba');
+      if (await verificarClavePrueba(input.value)) { input.value = ''; capa.remove(); resolve(); }
+      else { input.value = ''; capa.querySelector('#errorModoPrueba').textContent = 'Contraseña incorrecta.'; input.focus(); }
+    };
+    capa.querySelector('#claveModoPrueba').focus();
+  });
+}
+
+const DB = abrirDB(MODO_PRUEBA ? 'FARO_PRUEBA' : 'FARO');
+if (MODO_PRUEBA) {
+  const b = document.getElementById('modoBanner');
+  b.style.background = '#fff0c2'; b.style.color = '#6b3d00';
+  document.getElementById('modoEtiqueta').textContent = 'MODO PRUEBA · Base independiente, NO usar para informes reales';
+  document.getElementById('modoEnlace').textContent = 'Volver a modo operativo';
+  document.getElementById('modoEnlace').href = location.pathname;
+}
+
 const selCats = () => (META.cats && META.cats.length ? META.cats : CAT_DEF);
 const nomSel = () => { const l = CAT_ALL.filter(([k]) => selCats().includes(k)).map(([, l]) => l.toLowerCase()); return l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l.at(-1) : l[0] || ''; };
 const CATS_ = () => CAT_ALL.filter(([k]) => selCats().includes(k)).concat(selCats().length > 1 ? [['TOTAL', 'Total']] : []);
@@ -1881,6 +1916,7 @@ function pedirClave() {
 document.addEventListener('click', e => { if (e.target && e.target.id === 'copLect') { const t = $('#lect').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Texto copiado.')).catch(() => { const r = document.createRange(); r.selectNodeContents($('#lect')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Seleccioné el texto: Ctrl+C para copiar.'); }); } });
 (async function init() {
   await pedirClave();
+  await pedirClavePrueba();
   $$('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   try { await DB.open(); const [hs, m] = await Promise.all([DB.all('hechos'), DB.get('meta', 'meta')]); hs.forEach(h => H.set(h.id, h)); if (m) META = Object.assign(META, m); META.alertas ||= {}; setPartidos(META.partidos);
     if (H.size && META.ver !== VERSION) { $('#estado').textContent = 'Actualizando la clasificación…'; const arr = [...H.values()]; arr.forEach(h => { h.cat = catDe(h.car, h.rel); delete h._ck; if (h.rev) { delete h.o; aplicarRev(h); } }); for (let i = 0; i < arr.length; i += 2000) await DB.putMany('hechos', arr.slice(i, i + 2000)); }

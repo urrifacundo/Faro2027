@@ -704,6 +704,7 @@ dialog{border:0;border-radius:14px;max-width:760px;width:92vw;padding:18px 20px;
 <header class="top"><div class="logo"><svg viewBox="0 0 32 32"><path d="M13 27l2-15h2l2 15z" fill="#F3F0E8"/><path d="M16 10L4 6M16 10l12-4" stroke="#E8B33A" stroke-width="2"/><circle cx="16" cy="10" r="2.5" fill="#E8B33A"/></svg>FARO <small>Carga</small></div>
 <label class="btn">Abrir paquete<input type="file" id="abrir" accept=".xlsx" multiple></label><button class="btn" id="bAv">Enviar avance (Excel)</button><button class="btn" id="bAyuda">Ayuda</button>
 <div id="estado"></div></header>
+<div id="modoBanner" style="padding:10px 18px;font:600 14px system-ui;background:#e4f0e8;color:#123b2d;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span id="modoEtiqueta">MODO OPERATIVO · Datos reales</span><a id="modoEnlace" href="?modo=prueba" style="color:inherit;text-decoration:underline">Cambiar a modo prueba</a></div>
 <div id="app"></div>
 <dialog id="dlgAy"><h2>Cómo cargar en FARO</h2>
 <ol><li><b>Abrir paquete</b> y elegir el archivo que mandó el supervisor.</li><li>Leer la <b>reseña</b> y mirar el <b>relato</b>: lo importante está marcado en colores.</li>
@@ -1128,7 +1129,7 @@ const XLW = (() => {
 
   return { write };
 })();
-const bajar = (blob, nombre) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
+const bajar = (blob, nombre) => { if (MODO_PRUEBA) nombre = 'PRUEBA_' + nombre; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
 
 /* ---------- campos que revisa la operadora, sugerencias y reseña ---------- */
 const DELITOS_F = [['ROBO', 'Robo'], ['HURTO', 'Hurto'], ['MOTO', 'Robo o hurto de moto'], ['AUTOMOTOR', 'Robo o hurto de auto o camioneta'], ['LESIONES', 'Lesiones o amenazas'], ['NARCOMENUDEO', 'Venta de droga'], ['ESTAFA', 'Estafa'], ['HOMICIDIO', 'Homicidio'], ['OTROS', 'Otro delito']];
@@ -1231,7 +1232,41 @@ const COLS_AV = ['delito_id', 'operadora', 'estado', 'motivo', 'delito', 'modali
    Abren el paquete que manda el supervisor, revisan cada hecho y mandan el avance.
    Todo queda en esta computadora (IndexedDB 'FARO_CARGA').
    ===================================================================== */
-const DB = abrirDB('FARO_CARGA');
+const MODO_PRUEBA = new URLSearchParams(location.search).get('modo') === 'prueba';
+
+// Control de acceso de conveniencia al entorno de prueba. No es seguridad de servidor.
+const CLAVE_PRUEBA_SHA = '6103354a9338a675f29c50bdbdaed4c5fd23e8653d63ec3367a01070cbe59074';
+async function verificarClavePrueba(valor) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(valor));
+  return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, '0')).join('') === CLAVE_PRUEBA_SHA;
+}
+function pedirClavePrueba() {
+  if (!MODO_PRUEBA) return Promise.resolve();
+  return new Promise(resolve => {
+    const capa = document.createElement('div');
+    capa.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#16202a;display:grid;place-items:center;padding:20px;font:16px system-ui;color:#16202a';
+    capa.innerHTML = `<form style="background:#fff;border-radius:14px;padding:24px;width:min(100%,400px);display:grid;gap:14px"><h2 style="margin:0">FARO · Modo prueba</h2><p style="margin:0">Introducí la contraseña para acceder a la base de pruebas.</p><label>Contraseña <input id="claveModoPrueba" type="password" autocomplete="off" required style="display:block;width:100%;padding:10px;margin-top:6px"></label><p id="errorModoPrueba" role="alert" style="color:#b3261e;margin:0"></p><button type="submit" style="padding:12px;background:#16202a;color:#fff;border:0;border-radius:8px">Entrar a pruebas</button><button id="salirModoPrueba" type="button" style="padding:10px">Volver a modo operativo</button></form>`;
+    document.body.appendChild(capa);
+    capa.querySelector('#salirModoPrueba').onclick = () => { location.href = location.pathname; };
+    capa.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const input = capa.querySelector('#claveModoPrueba');
+      if (await verificarClavePrueba(input.value)) { input.value = ''; capa.remove(); resolve(); }
+      else { input.value = ''; capa.querySelector('#errorModoPrueba').textContent = 'Contraseña incorrecta.'; input.focus(); }
+    };
+    capa.querySelector('#claveModoPrueba').focus();
+  });
+}
+
+const DB = abrirDB(MODO_PRUEBA ? 'FARO_CARGA_PRUEBA' : 'FARO_CARGA');
+if (MODO_PRUEBA) {
+  const b = document.getElementById('modoBanner');
+  b.style.background = '#fff0c2'; b.style.color = '#6b3d00';
+  document.getElementById('modoEtiqueta').textContent = 'MODO PRUEBA · Base independiente, NO usar para informes reales';
+  document.getElementById('modoEnlace').textContent = 'Volver a modo operativo';
+  document.getElementById('modoEnlace').href = location.pathname;
+}
+
 TODOS_PARTIDOS = true;   // la operadora abre lo que le mandaron, sea del partido que sea
 let H = new Map(), META = { op: '', paqs: [] }, ACT = null, T0 = 0, AVISO = '', FILTRO = 'pend', BUSCA = '', MAPA = null, MARCA = null;
 const saveMeta = () => DB.put('meta', META, 'meta');
@@ -1402,6 +1437,7 @@ function detalle() {
 
 /* ---------- inicio ---------- */
 (async function init() {
+  await pedirClavePrueba();
   $('#abrir').onchange = e => { const f = [...e.target.files]; if (f.length) abrirPaquete(f); e.target.value = ''; };
   $('#bAv').onclick = enviarAvance;
   $('#bAyuda').onclick = () => $('#dlgAy').showModal();
