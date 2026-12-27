@@ -1337,13 +1337,17 @@ function detalle() {
       <button class="btn sm sec" id="ubOk">Confirmar ubicación</button> <button class="btn sm sec" id="ubNo">Sin ubicación</button></div></div>
     <div id="aviso" class="aviso" hidden></div>
     <div class="acc"><button class="btn" id="bOk">Guardar y siguiente</button>
-      <button class="btn sec" id="bCons">Consultar</button>
+      <button class="btn sec" id="bCons">Enviar consulta al supervisor</button>
+      <div style="width:100%;padding:10px;border:1px solid #b9b2a4;border-radius:8px;margin-top:8px"><label for="consultaTipo">Tipo de duda</label>
+      <select id="consultaTipo"><option value="">Seleccionar motivo…</option><option>Clasificación del delito</option><option>Modalidad del hecho</option><option>Fecha u horario</option><option>Ubicación</option><option>Datos contradictorios</option><option>Otro</option></select>
+      <label for="consultaTexto">¿Qué necesitás que revise el supervisor?</label><textarea id="consultaTexto" rows="3" style="width:100%;max-width:650px" placeholder="Explicá la duda concreta y qué dato no pudiste confirmar"></textarea>
+      <small>La consulta se incluye en el Excel de avance. No se envía automáticamente: tenés que exportar y compartir el archivo.</small></div>
       <select id="bDesc"><option value="">Descartar…</option><option>Repetido</option><option>De otro partido</option><option>No es un delito de los que se analizan</option><option>Otro motivo</option></select>
       ${h.mot ? `<span class="hint">Motivo: ${esc(h.mot)}</span>` : ''}</div>`;
   $$('#det select[data-k]').forEach(s => s.onchange = async () => { const k = s.dataset.k; f[k] = s.value; if (k === 'delito') { const m = MODS_F[f.delito]; if (!m || !m.includes(f.modal)) f.modal = (h.sug.modal && m && m.includes(h.sug.modal.v)) ? h.sug.modal.v : ''; tiempo(h); await guardar(h); detalle(); return; }
     $('#res').textContent = resena(h, f); AVISO = ''; $('#aviso').hidden = true; tiempo(h); await guardar(h); if (k === 'modal') detalle(); });
   $('#bOk').onclick = () => cerrar('Completo');
-  $('#bCons').onclick = () => { const m = prompt('¿Cuál es la duda? (va al supervisor)'); if (m && m.trim()) cerrar('Consultar', m.trim()); };
+  $('#bCons').onclick = () => { const tipo = $('#consultaTipo').value, texto = $('#consultaTexto').value.trim(); if (!tipo || texto.length < 8) return toast('Elegí el tipo de duda y explicala en al menos 8 caracteres.', true); cerrar('Consultar', tipo + ': ' + texto); };
   $('#bDesc').onchange = e => { let m = e.target.value; if (!m) return; if (m === 'Otro motivo') { m = prompt('Motivo del descarte:') || ''; if (!m.trim()) { e.target.value = ''; return; } } cerrar('Descartar', m); };
   // mapa
   if (MAPA) { MAPA.remove(); MAPA = null; }
