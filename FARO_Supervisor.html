@@ -1325,7 +1325,7 @@ function rachas() {
     const R = REF(); if (!R) return [];
     const P = todos().filter(h => prev(h) && ll(h) && h.fc >= addD(R, -10) && h.fc <= R).map(h => ({ h, c: ll(h), t: horas(h) })).filter(x => isFinite(x.t));
     const nuevo = x => x.h.fc >= addD(R, -2);
-    const vec = i => P.map((x, j) => j).filter(j => x.h.p === P[i].h.p && x.t <= P[i].t && x.t >= P[i].t - 72 && km(P[i].c, x.c) <= 0.4);
+    const vec = i => P.map((x, j) => j).filter(j => P[j].h.p === P[i].h.p && P[j].t <= P[i].t && P[j].t >= P[i].t - 72 && km(P[i].c, P[j].c) <= 0.4);
     const sem = P.map((x, i) => i).filter(i => nuevo(P[i])).map(i => [i, vec(i)]).sort((a, b) => b[1].length - a[1].length);
     const usado = new Set(), grupos = [];
     for (const [i, V] of sem) { if (usado.has(i)) continue; const G = V.filter(j => !usado.has(j)); if (G.length < 3) continue; G.forEach(j => usado.add(j)); grupos.push(G.map(j => P[j])); }
