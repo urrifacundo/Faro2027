@@ -1489,7 +1489,7 @@ out.push({
   nom: (d[2] || []).join(' '),
   misma,
   patron: nI ? `Ya figuraba como denunciado o aprehendido en ${nI} denuncia${nI > 1 ? 's' : ''}` : `Figuraba en ${L.length} denuncia${L.length > 1 ? 's' : ''} con otro rol`,
-  prio: nI && misma ? 1 : 2,
+  prio: 3, // coincidencia documental, no identificación verificada
   c: ll(h)
 });
 }
@@ -1521,16 +1521,16 @@ function tituloAl(a) {
   }
   if (a.tipo === 'lugar') return `${a.dir}, ${capW(a.loc)} (${PCORTO[a.p]}) · ${a.n} hechos ${a.span ? `en ${a.span} días` : 'el mismo día'}`;
   if (a.tipo === 'firma') return `${a.n} robos con arma ${a.arma === 'Fuego' ? 'de fuego' : 'blanca'} y autores en moto en 72 h · ${a.locs.join(', ')}`;
-  if (a.tipo === 'persona') return `DNI ${ENG.fmtDni(a.val)} · ${a.patron}`;
-  if (a.tipo === 'patente') return `Patente ${a.val} · ${a.patron}`;
+  if (a.tipo === 'persona') return `Coincidencia de identificador (terminación ${String(a.val).slice(-3)}) · ${a.hs.length} registros para verificar`;
+  if (a.tipo === 'patente') return `Coincidencia de patente (terminación ${String(a.val).slice(-3)}) · ${a.patron}`;
   return '';
 }
 function detalleAl(a) {
-  if (a.tipo === 'suba') return `${a.by != null ? `Mismos días de la temporada pasada: ${a.by}` : 'Sin temporada pasada cargada para estos días'}${a.b4 != null ? ` · promedio de las 4 semanas anteriores: ${Math.round(a.b4)}` : ''}. Se marca con 6 o más hechos, al menos 50% más que lo habitual y una diferencia que no es casualidad.`;
+  if (a.tipo === 'suba') return `${a.by != null ? `Mismos días de la temporada pasada: ${a.by}` : 'Sin temporada pasada cargada para estos días'}${a.b4 != null ? ` · promedio de las 4 semanas anteriores: ${Math.round(a.b4)}` : ''}. Alerta orientativa según volumen, diferencia absoluta y variación relativa; no demuestra causalidad ni significación estadística.`;
   if (a.tipo === 'racha') return `Tipos: ${Object.entries(a.hs.reduce((m, h) => (m[h.cat] = (m[h.cat] || 0) + 1, m), {})).map(([k, n]) => `${k}: ${n}`).join(', ')}. Del ${fmtF(a.desde)} al ${fmtF(a.hasta)}${a.fr ? ` · se repite la franja ${a.fr} hs` : ''}${a.fuego ? ` · ${a.fuego} con arma de fuego` : ''}${a.moto ? ` · ${a.moto} con autores en moto` : ''}. Concentración geográfica y temporal detectada; revisar relatos y modalidades antes de concluir que existe un patrón común.`;
   if (a.tipo === 'lugar') return `${a.fr ? `Se repite la franja ${a.fr} hs. ` : ''}Se registraron hechos en una misma dirección; verificar si corresponden a episodios independientes y si comparten circunstancias.`;
   if (a.tipo === 'firma') return `Separados hasta ${a.dmax.toFixed(0)} km${a.fr ? ` · franja más repetida ${a.fr} hs` : ''}. Coincidencia de características declaradas; no permite atribuir autoría común sin revisión adicional.`;
-  if (a.tipo === 'persona') return a.misma ? 'El nombre o la fecha de nacimiento coinciden en las denuncias.' : 'Confirmar que sea la misma persona: el nombre al lado del DNI no se lee igual en todas.';
+  if (a.tipo === 'persona') return `Coincidencia automática no verificada. Registros entre ${fmtF(a.hs[0].f)} y ${fmtF(a.hs.at(-1).f)}; roles registrados: ${[...new Set(a.roles)].join(', ')}. Revisar documentos originales antes de vincular personas o hechos.`;
   if (a.tipo === 'patente') return 'La patente figura en otra denuncia cargada.';
   return '';
 }
@@ -1554,14 +1554,22 @@ function alHTML(a, conTabla) {
     <div class="ad">${esc(detalleAl(a))}</div>
     ${conTabla && hs.length ? `<table class="t">${hs.slice(0, 12).map(filaH).join('')}</table>${hs.length > 12 ? `<div class="hint">y ${hs.length - 12} más</div>` : ''}` : ''}</div>`;
 }
+// Diagnóstico descriptivo, sin alterar ni descartar registros.
+function calidadPeriodo(S) {
+  const hs = todos().filter(h => S.dv.includes(h.fc) && PARTIDOS.includes(h.p));
+  return { total: hs.length, sinUbicacion: hs.filter(h => !ll(h)).length,
+    sinHora: hs.filter(h => !h.hora).length,
+    sinFechaHecho: hs.filter(h => !h.f || !/^\d{4}-\d{2}-\d{2}$/.test(h.f)).length };
+}
 function vRadar() {
   const R = REF(), A = alertas(), S = subas();
   const L = A.filter(a => (!FIL.tipo || a.tipo === FIL.tipo) && (!FIL.p || a.p === FIL.p));
   const P = todos().filter(prev), x7 = P.filter(h => S.dv.includes(h.fc)).length;
   const lam = S.filas.reduce((s, f) => s + (f.c.TOTAL.lam || 0), 0);
-  const uc = ultimaCarga();
+  const uc = ultimaCarga(), q = calidadPeriodo(S);
   $('#v-radar').innerHTML = `<h1>Radar de la costa</h1>
     <p class="hint">Datos al ${fmtFL(R)}${uc ? ` · última carga: ${esc(uc.name)}` : ''}. El radar mira todas las denuncias de los ${PARTIDOS.length} partidos elegidos, sin operadoras. Referencia: ${S.referencia}. Cobertura: ${S.cobertura}. Los días con registros pueden tener cargas pendientes.</p>
+    <p class="hint"><b>Calidad de datos (todos los hechos de la costa en días con registros):</b> ${q.total} registros · ${q.sinUbicacion} sin coordenadas válidas · ${q.sinHora} sin hora · ${q.sinFechaHecho} sin fecha de hecho válida. Estos indicadores no certifican la integridad del archivo.</p>
     <div class="kpis"><div class="kpi"><b>${fmtN(x7)}</b><span>hechos en ${S.nd} días con registros (ventana de 7 días) (${esc(nomSel())})${lam ? ` (habitual ${Math.round(lam)})` : ''}</span></div>
       <div class="kpi warn"><b>${A.filter(a => a.prio === 1).length}</b><span>alertas de prioridad 1</span></div>
       <div class="kpi"><b>${A.length}</b><span>alertas en total</span></div>
