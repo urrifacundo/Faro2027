@@ -702,7 +702,7 @@ dialog{border:0;border-radius:14px;max-width:760px;width:92vw;padding:18px 20px;
 
 </head><body>
 <header class="top"><div class="logo"><svg viewBox="0 0 32 32"><path d="M13 27l2-15h2l2 15z" fill="#F3F0E8"/><path d="M16 10L4 6M16 10l12-4" stroke="#E8B33A" stroke-width="2"/><circle cx="16" cy="10" r="2.5" fill="#E8B33A"/></svg>FARO <small>Carga</small></div>
-<label class="btn">Abrir paquete<input type="file" id="abrir" accept=".xlsx" multiple></label><button class="btn" id="bAv">Enviar avance (Excel)</button><button class="btn" id="bAyuda">Ayuda</button>
+<label class="btn">Abrir paquete<input type="file" id="abrir" accept=".xlsx" multiple></label><button class="btn" id="bAv">Enviar avance (Excel)</button><button class="btn" id="bBorrarPaq" style="background:#87352f">Eliminar paquete</button><button class="btn" id="bAyuda">Ayuda</button>
 <div id="estado"></div></header>
 <div id="modoBanner" style="padding:10px 18px;font:600 14px system-ui;background:#e4f0e8;color:#123b2d;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span id="modoEtiqueta">MODO OPERATIVO · Datos reales</span><a id="modoEnlace" href="?modo=prueba" style="color:inherit;text-decoration:underline">Cambiar a modo prueba</a></div>
 <div id="app"></div>
@@ -1010,8 +1010,9 @@ const abrirDB = nombre => {
   const putMany = (st, arr) => new Promise((ok, ko) => { const t = db.transaction(st, 'readwrite'); const s = t.objectStore(st); arr.forEach(x => s.put(x)); t.oncomplete = ok; t.onerror = () => ko(t.error); });
   const put = (st, v, k) => new Promise((ok, ko) => { const r = tx(st, 'readwrite').put(v, k); r.onsuccess = ok; r.onerror = () => ko(r.error); });
   const get = (st, k) => new Promise((ok, ko) => { const r = tx(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+  const deleteMany = (st, ids) => new Promise((ok, ko) => { const t = db.transaction(st, 'readwrite'); const o = t.objectStore(st); ids.forEach(id => o.delete(id)); t.oncomplete = () => ok(); t.onerror = () => ko(t.error); t.onabort = () => ko(t.error); });
   const clear = () => Promise.all(['hechos', 'meta'].map(st => new Promise(ok => { const r = tx(st, 'readwrite').clear(); r.onsuccess = ok; })));
-  return { open, all, putMany, put, get, clear };
+  return { open, all, putMany, put, get, clear, deleteMany };
 };
 
 /* ---------- lector de Excel por partes (sirve para el crudo de toda la provincia, sin cargar todo en memoria) ---------- */
@@ -1296,6 +1297,42 @@ async function abrirPaquete(files) {
   FILTRO = 'pend'; ACT = null; render();
 }
 
+/* ---------- eliminación selectiva de paquetes ---------- */
+async function eliminarPaquete() {
+  const grupos = new Map();
+  for (const h of H.values()) {
+    const clave = String(h.paq || '').trim();
+    if (!clave) continue;
+    if (!grupos.has(clave)) grupos.set(clave, []);
+    grupos.get(clave).push(h);
+  }
+  if (!grupos.size) return toast('No hay paquetes identificables para eliminar.', true);
+  const dlg = document.createElement('dialog');
+  dlg.style.cssText = 'padding:22px;max-width:600px;width:92vw;border-radius:12px;border:1px solid #ddd';
+  const opciones = [...grupos.entries()].map(([k,v],i) => `<option value="${i}">${esc(k)} (${v.length} hechos, ${v.filter(h=>h.est!=='Pendiente').length} revisados)</option>`).join('');
+  const entradas = [...grupos.entries()];
+  dlg.innerHTML = `<h2 style="margin-top:0">Eliminar un paquete cargado</h2><p>Esta acción borra de este navegador los hechos del paquete elegido, incluyendo sus revisiones locales. No elimina otros paquetes ni los Excel ya enviados al supervisor.</p><label>Paquete <select id="paqEliminar" style="width:100%">${opciones}</select></label><p style="color:#9b241e"><b>Antes de borrar, exportá y guardá el avance si querés conservarlo.</b> No se puede deshacer desde FARO.</p><p>Para confirmar, escribí <b>ELIMINAR</b>:</p><input id="confirmarPaq" autocomplete="off" style="width:100%;padding:9px" placeholder="ELIMINAR"><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px"><button type="button" id="cancelarPaq">Cancelar</button><button type="button" id="ejecutarPaq" style="background:#9b241e;color:white;padding:9px;border:0;border-radius:6px">Eliminar paquete</button></div>`;
+  document.body.appendChild(dlg);
+  const cerrar = () => { dlg.close(); dlg.remove(); };
+  dlg.querySelector('#cancelarPaq').onclick = cerrar;
+  dlg.addEventListener('cancel', e => { e.preventDefault(); cerrar(); });
+  dlg.querySelector('#ejecutarPaq').onclick = async () => {
+    if (dlg.querySelector('#confirmarPaq').value.trim() !== 'ELIMINAR') return toast('Escribí ELIMINAR para confirmar.', true);
+    const [clave, hechos] = entradas[Number(dlg.querySelector('#paqEliminar').value)];
+    if (!clave || !hechos?.length) return toast('No se pudo identificar el paquete.', true);
+    const ids = hechos.map(h=>h.id);
+    try {
+      await DB.deleteMany('hechos', ids);
+      ids.forEach(id=>H.delete(id));
+      META.paqs = (META.paqs||[]).filter(x=>!hechos.some(h=>h.src===x.name || h.archivo===x.name) && x.name!==clave);
+      await saveMeta();
+      ACT=null; FILTRO='pend'; BUSCA=''; cerrar(); render();
+      toast(`Paquete eliminado: ${ids.length} hechos.`, false);
+    } catch(e) { console.error(e); toast('No se pudo eliminar. No se borraron los hechos de memoria.', true); }
+  };
+  dlg.showModal();
+}
+
 /* ---------- avance ---------- */
 function enviarAvance() {
   const hs = lista().filter(h => h.est !== 'Pendiente');
@@ -1440,6 +1477,7 @@ function detalle() {
   await pedirClavePrueba();
   $('#abrir').onchange = e => { const f = [...e.target.files]; if (f.length) abrirPaquete(f); e.target.value = ''; };
   $('#bAv').onclick = enviarAvance;
+  $('#bBorrarPaq').onclick = eliminarPaquete;
   $('#bAyuda').onclick = () => $('#dlgAy').showModal();
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey && ACT) cerrar('Completo'); });
   try { await DB.open(); const [hs, m] = await Promise.all([DB.all('hechos'), DB.get('meta', 'meta')]); hs.forEach(h => H.set(h.id, h)); if (m) META = Object.assign(META, m); }
