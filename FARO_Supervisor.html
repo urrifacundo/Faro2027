@@ -1327,7 +1327,39 @@ const enRango = (h, a, b) => h.fc >= a && h.fc <= b;
 const ultimaCarga = () => memo('ucarga', () => { const fs = [...META.files].sort((a, b) => a.ts.localeCompare(b.ts)); return fs.at(-1) || null; });
 
 // 1) subas por carátula: últimos 7 días contra lo habitual (misma semana de la temporada pasada si está cargada; si no, las 4 semanas anteriores)
+// V5.9: intervalo independiente del Radar; no modifica el almacenamiento.
+let INFORME_ACTIVO = false;
+let INFORME_DESDE = '', INFORME_HASTA = '';
+function rangoInforme() {
+  const fin = REF();
+  const hasta = INFORME_HASTA || fin;
+  const desde = INFORME_DESDE || (hasta ? addD(hasta, -6) : '');
+  return {desde, hasta};
+}
+function subasPeriodo() {
+  const {desde, hasta} = rangoInforme();
+  const vacio = {filas:[],deps:[],R:hasta,a7:desde,nd:0,dv:[],hayY:false,hay4:false,cobertura:'Sin datos',referencia:'sin referencia comparable'};
+  if (!desde || !hasta || desde > hasta) return vacio;
+  const d = dias(), dv=[];
+  for(let x=desde; x<=hasta; x=addD(x,1)) dv.push(x);
+  const presentes=dv.filter(x=>(d[x]||0)>0).length;
+  const refFechas=new Set(dv.map(fechaAnterior));
+  const hayY=dv.every(x=>(d[fechaAnterior(x)]||0)>0);
+  const P=todos().filter(prev);
+  const contar=(f)=>{
+    const x=P.filter(h=>f(h)&&h.fc>=desde&&h.fc<=hasta).length;
+    const by=hayY?P.filter(h=>f(h)&&refFechas.has(h.fc)).length:null;
+    const diferencia=by==null?null:x-by;
+    const porcentaje=by>0?Math.round(diferencia/by*100):null;
+    return {x,lam:by,by,b4:null,diferencia,porcentaje,niv:by==null?'gris':diferencia>0?'amar':diferencia<0?'baja':'verde'};
+  };
+  const filas=PARTIDOS.map(p=>({p,c:Object.fromEntries(CATS_().map(([k])=>[k,contar(h=>h.p===p&&(k==='TOTAL'||h.cat===k))]))}));
+  const deps=[...new Set(P.map(h=>h.dep))].filter(Boolean).map(dep=>({d:dep,p:moda(P.filter(h=>h.dep===dep).map(h=>h.p)),r:contar(h=>h.dep===dep)})).filter(x=>x.r.diferencia>=3);
+  const cobertura=`${presentes}/${dv.length} días con registros (integridad no verificada)`;
+  return {filas,deps,R:hasta,a7:desde,nd:presentes,dv,cobertura,hayY,hay4:false,referencia:hayY?descripcionComparacion():'sin referencia comparable; faltan días del año anterior'};
+}
 function subas() {
+  if (INFORME_ACTIVO) return subasPeriodo();
   return memo('subas', () => {
     const R = REF(); if (!R) return { filas: [], deps: [], R };
     const a7 = addD(R, -6), b4a = addD(R, -34), b4b = addD(R, -7), ya = addD(R, -370), yb = addD(R, -364);
@@ -1709,7 +1741,7 @@ function resumenOperadoras(hechos) {
 }
 
 function lectura() {
-  const S=subas(), R=REF();
+  const S=subas(), R=S.R;
   const P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
   const total=P.length, base=Math.round(S.filas.reduce((n,f)=>n+(f.c.TOTAL?.lam||0),0));
   const dif=total-base, pct=base?Math.abs(dif/base*100).toFixed(1).replace('.',','):null;
@@ -1724,6 +1756,7 @@ function lectura() {
     `Corte: ${fmtF(R)}/${R.slice(0,4)} | Período: ${fmtF(S.a7)}/${S.a7.slice(0,4)} al ${fmtF(R)}/${R.slice(0,4)}`,
     `Ámbito: ${PARTIDOS.length} partidos | Categorías: ${nomSel()}`,
     `Referencia: ${S.referencia}`,'','1. SÍNTESIS EJECUTIVA'];
+  if(!S.hayY) { l.push('No hay cobertura comparable completa del año anterior para este intervalo. Se omiten conclusiones sobre aumentos o disminuciones.'); return l.join('\n'); }
   l.push(`Durante el período se registraron ${total} hechos de las categorías seleccionadas, frente a ${base} de referencia. La diferencia de ${magnitud(dif)} hechos representa ${sentido}${pct!==null?` del ${pct}%`:''} respecto de esa referencia.`);
   if(mismo.length){const x=mismo[0];const contrib=Math.abs(dif)>0?Math.round(Math.abs(x.d)/Math.abs(dif)*100):0;
     l.push(`El principal aporte al cambio neto corresponde a ${x.k.toLowerCase()}: ${x.n} hechos frente a ${x.ref}, una diferencia de ${magnitud(x.d)} (${contrib}% de la variación neta).`);
@@ -1770,7 +1803,7 @@ function lectura() {
   return l.join('\n');
 }
 function lecturaSupervision() {
-  const S=subas(), R=REF(), P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
+  const S=subas(), R=S.R, P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
   const revisados=P.filter(h=>h.rev), completos=revisados.filter(h=>String(h.rev.estado||'').toLowerCase().includes('complet'));
   const consultas=revisados.filter(h=>String(h.rev.estado||'').toLowerCase().includes('consult'));
   const descartes=revisados.filter(h=>String(h.rev.estado||'').toLowerCase().includes('descart'));
@@ -1787,15 +1820,28 @@ function lecturaSupervision() {
 function vInforme() {
   const R = REF(), A = alertas(), S = subas(), top = A.slice(0, 5);
   const celda = c => c.lam == null ? `<td class="c gris">${c.x}</td>` : `<td class="c ${c.niv}">${c.x}<small>hab. ${Math.round(c.lam)}</small></td>`;
-  const LT = lectura(), LS = lecturaSupervision();
+  INFORME_ACTIVO = true;
+  const LT = lectura(), LS = lecturaSupervision(), SI = subas();
+  INFORME_ACTIVO = false;
   $('#v-informe').innerHTML = `<div class="noprint"><h1>Informe ejecutivo para Silvina</h1><p class="hint">Síntesis preliminar para compartir. Verificá los datos y excluí las revisiones de prueba antes de enviarla.</p>
+      <div class="card" style="margin-bottom:12px"><b>Período de comparación</b><div class="filtros noprint" style="margin-top:10px">
+      <label>Desde <input type="date" id="infDesde" value="${rangoInforme().desde}"></label>
+      <label>Hasta <input type="date" id="infHasta" value="${rangoInforme().hasta}"></label>
+      <button class="btn sec" id="inf7">7 días</button><button class="btn sec" id="inf15">15 días</button>
+      <button class="btn sec" id="infMes">Mes completo</button><button class="btn" id="infAplicar">Aplicar período</button></div>
+      <p class="hint">Referencia: ${esc(descripcionComparacion())}. El Radar mantiene alertas de 7 días. ${esc(SI.cobertura)}. ${SI.hayY?'Referencia disponible.':'No hay referencia interanual completa: no interpretar diferencias como variaciones verificadas.'}</p></div>
       <div class="card"><pre id="lect" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LT)}</pre></div>
-      <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja</h1></div>
+      <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja (Radar: 7 días)</h1></div>
     <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
     <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros) · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
     <h2>Alertas principales</h2>${top.length ? top.map(a => alHTML(a, false)).join('') : '<p class="hint">Sin alertas.</p>'}${A.length > top.length ? `<p class="hint">Hay ${A.length - top.length} alertas más en FARO.</p>` : ''}
     <p class="hint">Comparación: ${S.referencia}; ${S.cobertura}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;enlazar($('#v-informe'));
+  const aplicar=()=>{ const desde=$('#infDesde').value, hasta=$('#infHasta').value; if(!desde||!hasta||desde>hasta||hasta>REF()){toast('Elegí fechas válidas, con inicio anterior al cierre y sin superar la última carga.');return;} INFORME_DESDE=desde;INFORME_HASTA=hasta;vInforme(); };
+  $('#infAplicar').onclick=aplicar;
+  const rapido=n=>{const hasta=$('#infHasta').value||REF();$('#infDesde').value=addD(hasta,1-n);aplicar();};
+  $('#inf7').onclick=()=>rapido(7); $('#inf15').onclick=()=>rapido(15);
+  $('#infMes').onclick=()=>{const hasta=$('#infHasta').value||REF();const desde=hasta.slice(0,7)+'-01';const fin=addD(addD(desde,32).slice(0,7)+'-01',-1);$('#infDesde').value=desde;$('#infHasta').value=fin>REF()?REF():fin;aplicar();};
 }
 // carátulas dentro de las categorías elegidas, con cuántas hay
 const carList = () => memo('carlist', () => { const o = {}; todos().forEach(h => { if (!selCats().includes(h.cat)) return; const c = carKey(h); (o[c] ||= [0, {}]); o[c][0]++; o[c][1][h.cat] = (o[c][1][h.cat] || 0) + 1; });
