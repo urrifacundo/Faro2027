@@ -1774,10 +1774,17 @@ function lectura() {
   const diaNum = h => Date.parse((h.fc||'')+'T12:00:00Z');
   const distintos = hs => [...new Map(hs.map(h=>[String(h.id||'').trim()||JSON.stringify(h),h])).values()];
   const ubicados=P.filter(h=>ll(h)&&Number.isFinite(diaNum(h)));
+  // Grupo conservador: todos los pares deben cumplir distancia <=400 m y fechas <=72 h.
+  // El algoritmo es deliberadamente conservador y no presupone que detecta todos los grupos.
   let mejorGrupo=null;
-  for(const h of ubicados){
-    const grupo=distintos(ubicados.filter(x=>x.p===h.p&&Math.abs(diaNum(x)-diaNum(h))<=72*3600000&&km(ll(x),ll(h))<=0.4));
-    if(grupo.length>=3&&(!mejorGrupo||grupo.length>mejorGrupo.length)) mejorGrupo=grupo;
+  const ordenados=distintos(ubicados).sort((a,b)=>diaNum(a)-diaNum(b));
+  for(const h of ordenados){
+    const candidatos=ordenados.filter(x=>x.p===h.p&&diaNum(x)>=diaNum(h)&&diaNum(x)-diaNum(h)<=72*3600000&&km(ll(x),ll(h))<=0.4);
+    const grupo=[];
+    for(const x of candidatos){
+      if(grupo.every(y=>Math.abs(diaNum(x)-diaNum(y))<=72*3600000&&km(ll(x),ll(y))<=0.4))grupo.push(x);
+    }
+    if(grupo.length>=3&&(!mejorGrupo||grupo.length>mejorGrupo.length))mejorGrupo=grupo;
   }
   const incrementos=(S.deps||[]).filter(x=>S.hayY&&x.r&&x.r.lam>=3&&x.r.diferencia>=3).sort((a,b)=>b.r.diferencia-a.r.diferencia);
   const lugares=new Map();
@@ -1798,7 +1805,7 @@ function lectura() {
     const horas=hs.map(h=>String(h.hora||'')).filter(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)&&t!=='00:00').sort();
     const medianoche=hs.filter(h=>String(h.hora||'')==='00:00').length;
     const loc=hs[0].loc||hs[0].localidad||nomP(hs[0].p);
-    l.push(`${++num}. Concentración territorial en ${loc} (${nomP(hs[0].p)}): ${hs.length} registros distintos por identificador entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}, según fecha utilizada en el análisis. Composición: ${tipos}. Distancia máxima aproximada entre puntos: ${Math.round(distancia*1000)} m. ${horas.length?`Horarios disponibles: ${horas[0]} a ${horas[horas.length-1]} (${horas.length}/${hs.length}).`:'Sin horarios confirmados.'} ${medianoche?`${medianoche} registro(s) con hora 00:00 por verificar.`:''} Fundamento: cercanía espacial y temporal; comprobar fechas originales, coordenadas, relatos y posibles duplicaciones antes de inferir vinculación.`);
+    l.push(`${++num}. Concentración territorial en ${loc} (${nomP(hs[0].p)}): ${hs.length} registros distintos por identificador entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}, según fecha utilizada en el análisis. Composición: ${tipos}. Distancia máxima aproximada entre puntos: ${Math.round(distancia*1000)} m. ${horas.length?`Horarios disponibles: ${horas[0]} a ${horas[horas.length-1]} (${horas.length}/${hs.length}).`:'Sin horarios confirmados.'} ${medianoche?`${medianoche===1?'Un registro':`${medianoche} registros`} con hora 00:00 por verificar.`:''} Fundamento: cercanía espacial y temporal; comprobar fechas originales, coordenadas, relatos y posibles duplicaciones antes de inferir vinculación.`);
   }
   if(incrementos.length){
     const x=incrementos[0], z=zonas.find(z=>z.p===x.p);
@@ -1824,7 +1831,7 @@ function lecturaSupervision() {
   `Hechos del análisis: ${P.length} | Con revisión importada: ${revisados.length} | Completos: ${completos.length} | Consultas: ${consultas.length} | Descartados: ${descartes.length}`,
   `Sin revisión importada: ${P.length-revisados.length}`,'', 'PARTIDOS (REGISTRADOS / REFERENCIA)'];
   S.filas.forEach(f=>{const n=P.filter(h=>h.p===f.p).length;L.push(`${nomP(f.p)}: ${n} / ${Math.round(f.c.TOTAL?.lam||0)}`);});
-  L.push('',`Alertas detectadas: ${alertas().length}. Su prioridad es orientativa.`,
+  L.push('',`Alertas del Radar (ventana móvil de siete días, independiente del período del informe): ${alertas().length}. Su prioridad es orientativa.`,
   `Cobertura: ${S.cobertura}`,
   'Las observaciones no comprobadas y los registros de prueba no deben emplearse como conclusiones operativas.',
   'Verificar las revisiones de prueba previamente cargadas en modo operativo antes de distribuir resultados.');
