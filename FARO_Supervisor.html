@@ -718,6 +718,31 @@ mark.a{background:#F6D3CF}mark.m{background:#D7E6F5}
 </style>
 
 
+<style id="faro-report-594">
+#v-informe .exec-head{background:#142433;color:white;border-radius:16px;padding:25px 30px;margin:16px 0}
+#v-informe .exec-head .eyebrow{color:#e9bb61;font-weight:800;letter-spacing:1.4px;font-size:12px}
+#v-informe .exec-head h2{color:white;margin:9px 0;font-size:25px}
+#v-informe .exec-head p{color:#d5e0ea;margin:4px 0}
+#v-informe .exec-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+#v-informe .exec-kpi{background:white;border:1px solid #e2d9ca;border-radius:12px;padding:18px}
+#v-informe .exec-kpi small{display:block;color:#657489;font-size:12px;font-weight:700}
+#v-informe .exec-kpi strong{display:block;font-size:29px;color:#142433;margin:6px 0}
+#v-informe .exec-kpi em{font-size:11px;color:#637286;font-style:normal}
+#v-informe .exec-body{background:white;border:1px solid #e2d9ca;border-radius:14px;padding:26px 30px}
+#v-informe .exec-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 var(--font);margin:0;color:#1c3043}
+#v-informe .exec-actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 20px}
+@media(max-width:780px){#v-informe .exec-kpis{grid-template-columns:repeat(2,1fr)}}
+@media print{
+ body.faro-exec-print header,body.faro-exec-print nav,body.faro-exec-print .tabs,body.faro-exec-print .noprint{display:none!important}
+ body.faro-exec-print #v-informe > :not(.exec-print-area){display:none!important}
+ body.faro-exec-print #v-informe .exec-print-area{display:block!important}
+ body.faro-exec-print #v-informe .exec-head{background:#142433!important;color:white!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body.faro-exec-print #v-informe .exec-kpis{grid-template-columns:repeat(4,1fr)}
+ body.faro-exec-print #v-informe .exec-body{border:none;padding:8px 0}
+ body.faro-exec-print #v-informe{display:block!important}
+ @page{size:A4;margin:15mm}
+}
+</style>
 </head>
 <body>
 <header class="top">
@@ -1850,14 +1875,32 @@ function vInforme() {
       <button class="btn sec" id="inf7">7 días</button><button class="btn sec" id="inf15">15 días</button>
       <button class="btn sec" id="infMes">Mes completo</button><button class="btn" id="infAplicar">Aplicar período</button></div>
       <p class="hint">Referencia: ${esc(descripcionComparacion())}. El Radar mantiene alertas de 7 días. ${esc(SI.cobertura)}. ${SI.hayY?'Referencia disponible.':'No hay referencia interanual completa: no interpretar diferencias como variaciones verificadas.'}</p></div>
-      <div class="card"><pre id="lect" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LT)}</pre></div>
-      <div class="filtros"><button class="btn" id="copLect">Copiar texto</button><span class="hint">Debajo, el informe de una hoja para PDF.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja (Radar: 7 días)</h1></div>
+      </div><div class="exec-print-area">
+      <div class="exec-head"><div class="eyebrow">FARO · OPERATIVO SOL 2026/2027</div><h2>Informe ejecutivo preliminar</h2><p>Período: ${fmtF(SI.a7)} al ${fmtF(SI.R)} · Corte: ${fmtF(SI.R)}</p><p>Ámbito: ${PARTIDOS.length} partidos · Referencia: mismas fechas calendario del año anterior</p></div>
+      <div class="exec-kpis"><div class="exec-kpi"><small>Hechos registrados</small><strong><span id="execNow">—</span></strong><em>Período seleccionado</em></div>
+      <div class="exec-kpi"><small>Referencia anterior</small><strong id="execPrev">—</strong><em>Mismas fechas del año anterior</em></div>
+      <div class="exec-kpi"><small>Diferencia absoluta</small><strong id="execDelta">—</strong><em>Registros actuales menos referencia</em></div>
+      <div class="exec-kpi"><small>Variación porcentual</small><strong id="execPct">—</strong><em>Respecto de la referencia</em></div></div>
+      <div class="exec-body"><pre id="lect">${esc(LT)}</pre></div>
+      <p class="hint">Documento preliminar. La presencia de registros no certifica integridad; las situaciones automáticas requieren verificación humana.</p></div>
+      <div class="exec-actions noprint"><button class="btn" id="copLect">Copiar informe</button><button class="btn" id="execPdf">Guardar PDF / Imprimir</button><span class="hint">Solo se exporta el informe ejecutivo; el interno queda en FARO.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja (Radar: 7 días)</h1>
     <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
     <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros) · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
     <h2>Alertas principales</h2>${top.length ? top.map(a => alHTML(a, false)).join('') : '<p class="hint">Sin alertas.</p>'}${A.length > top.length ? `<p class="hint">Hay ${A.length - top.length} alertas más en FARO.</p>` : ''}
     <p class="hint">Comparación: ${S.referencia}; ${S.cobertura}. Analiza: ${esc(nomSel())}${(META.excl || []).length ? ` (sin ${META.excl.length} carátula${META.excl.length > 1 ? 's' : ''})` : ''}. Rachas: 3 o más hechos a menos de 400 m en 72 h. Son pistas para evaluar; la asignación de recursos la decide la conducción. Sin nombres ni domicilios de víctimas.</p>`;enlazar($('#v-informe'));
   const aplicar=()=>{ const desde=$('#infDesde').value, hasta=$('#infHasta').value; if(!desde||!hasta||desde>hasta||hasta>REF()){toast('Elegí fechas válidas, con inicio anterior al cierre y sin superar la última carga.');return;} INFORME_DESDE=desde;INFORME_HASTA=hasta;vInforme(); };
+  // Indicadores tomados del mismo texto calculado por el motor narrativo.
+  const resumen = LT.match(/se registraron ([\d.,]+) hechos[^\n]*?frente a ([\d.,]+) de referencia/);
+  if(resumen){
+    const actual=Number(resumen[1].replace(/\./g,'').replace(',','.'));
+    const anterior=Number(resumen[2].replace(/\./g,'').replace(',','.'));
+    $('#execNow').textContent=fmtN(actual);
+    $('#execPrev').textContent=fmtN(anterior);
+    $('#execDelta').textContent=(actual-anterior>0?'+':'')+fmtN(actual-anterior);
+    $('#execPct').textContent=anterior?((actual-anterior)/anterior*100).toLocaleString('es-AR',{maximumFractionDigits:1,minimumFractionDigits:1})+' %':'Sin referencia';
+  } else { ['execNow','execPrev','execDelta','execPct'].forEach(id=>$('#'+id).textContent='No disponible'); }
+  $('#execPdf').onclick=()=>{document.body.classList.add('faro-exec-print');window.print();setTimeout(()=>document.body.classList.remove('faro-exec-print'),1500);};
   $('#infAplicar').onclick=aplicar;
   const rapido=n=>{const hasta=$('#infHasta').value||REF();$('#infDesde').value=addD(hasta,1-n);aplicar();};
   $('#inf7').onclick=()=>rapido(7); $('#inf15').onclick=()=>rapido(15);
