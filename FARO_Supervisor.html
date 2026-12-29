@@ -1765,7 +1765,9 @@ function resumenOperadoras(hechos) {
   return { n, total: hechos.length, turista, alquiler, playa, fuego, topMod };
 }
 
+let FARO_EVIDENCIAS=[];
 function lectura() {
+  FARO_EVIDENCIAS=[];
   const S=subas(), R=S.R;
   const P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
   const total=P.length, base=Math.round(S.filas.reduce((n,f)=>n+(f.c.TOTAL?.lam||0),0));
@@ -1824,6 +1826,7 @@ function lectura() {
   const lugar=[...lugares.values()].map(g=>({...g,hs:distintos(g.hs)})).filter(g=>g.hs.length>=2).sort((a,b)=>b.hs.length-a.hs.length)[0];
   let num=0;
   if(mejorGrupo){
+    FARO_EVIDENCIAS=mejorGrupo.slice();
     const hs=mejorGrupo, fechas=hs.map(h=>h.fc).sort(), coords=hs.map(ll).filter(Boolean);
     let distancia=0;for(let j=0;j<coords.length;j++)for(let k=j+1;k<coords.length;k++)distancia=Math.max(distancia,km(coords[j],coords[k]));
     const tipos=Object.entries(hs.reduce((m,h)=>(m[h.cat]=(m[h.cat]||0)+1,m),{})).map(([k,v])=>`${k}: ${v}`).join(', ');
@@ -1882,6 +1885,8 @@ function vInforme() {
       <div class="exec-kpi"><small>Diferencia absoluta</small><strong id="execDelta">—</strong><em>Registros actuales menos referencia</em></div>
       <div class="exec-kpi"><small>Variación porcentual</small><strong id="execPct">—</strong><em>Respecto de la referencia</em></div></div>
       <div class="exec-body"><pre id="lect">${esc(LT)}</pre></div>
+      <div class="noprint" style="margin:14px 0"><button class="btn sec" id="evidMostrar">Ver hechos de la concentración (${FARO_EVIDENCIAS.length})</button> <button class="btn sec" id="evidExportar">Exportar detalle (CSV)</button>
+      <div id="evidPanel" hidden style="background:#fff;border:1px solid #ddd;border-radius:12px;padding:15px;margin-top:10px;max-height:600px;overflow:auto"></div></div>
       <p class="hint">Documento preliminar. La presencia de registros no certifica integridad; las situaciones automáticas requieren verificación humana.</p></div>
       <div class="exec-actions noprint"><button class="btn" id="copLect">Copiar informe</button><button class="btn" id="execPdf">Guardar PDF / Imprimir</button><span class="hint">Solo se exporta el informe ejecutivo; el interno queda en FARO.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja (Radar: 7 días)</h1>
     <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
@@ -1906,11 +1911,26 @@ function vInforme() {
     const win=window.open('','_blank','width=900,height=800');
     if(!win){toast('Permití ventanas emergentes para generar el PDF.');return;}
     const style=document.getElementById('faro-report-594').textContent;
-    const clean=area.cloneNode(true);
+    const clean=area.cloneNode(true);clean.querySelectorAll('.noprint').forEach(el=>el.remove());
     clean.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
     win.document.open();
     win.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe ejecutivo preliminar - FARO</title><style>body{font-family:Arial,sans-serif;color:#1c3043;margin:0} .exec-print-area{max-width:900px;margin:auto} .hint{color:#607080;font-size:12px} '+style.replaceAll('#v-informe ','')+' @page{size:A4;margin:15mm} @media print{.exec-head{print-color-adjust:exact;-webkit-print-color-adjust:exact}.exec-kpis{grid-template-columns:repeat(4,1fr)!important}.exec-kpi{break-inside:avoid}.exec-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 Arial,sans-serif}.exec-head{padding:16px 22px}.exec-head h2{font-size:21px}.exec-kpi{padding:11px}.exec-kpi strong{font-size:23px}}</style></head><body>'+clean.outerHTML+'</body></html>');
     win.document.close();win.focus();setTimeout(()=>win.print(),400);
+  };
+  // Evidencia exacta de la concentración usada por el motor narrativo, sin recalcular ni ampliar el grupo.
+  const evidencia=FARO_EVIDENCIAS.slice();
+  const evPanel=$('#evidPanel');
+  $('#evidMostrar').onclick=()=>{
+    evPanel.hidden=!evPanel.hidden;
+    if(evPanel.hidden)return;
+    evPanel.innerHTML=evidencia.length?'<h3>Registros que originaron la concentración</h3><p class="hint">La proximidad no demuestra relación entre hechos. Verificar fechas, horas, coordenadas y relatos.</p>'+evidencia.map((h,i)=>`<details style="border-bottom:1px solid #ddd;padding:10px 0"><summary style="cursor:pointer"><b>${i+1}. ID ${esc(String(h.id||'Sin ID'))}</b> · ${esc(fmtF(h.fc))} · ${esc(h.hora||'Sin hora')} · ${esc(h.cat||'')} · ${esc(h.loc||h.localidad||'')}</summary><p><b>Dirección:</b> ${esc([h.calle,h.alt].filter(Boolean).join(' ')||h.dir||h.direccion||'Sin dirección')} · <b>Dependencia:</b> ${esc(h.dep||'Sin dato')}</p><p><b>Coordenadas:</b> ${ll(h)?esc(ll(h).join(', ')):'Sin coordenadas válidas'}</p><p><b>Relato original:</b></p><div style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f4f0;padding:12px">${esc(h.rel||'Sin relato disponible')}</div></details>`).join(''):'No hay una concentración que cumpla los criterios en el período elegido.';
+  };
+  $('#evidExportar').onclick=()=>{
+    if(!evidencia.length){toast('No hay hechos para exportar.');return;}
+    const cols=['id','fc','hora','cat','loc','dep','calle','alt','la','lo','rel'];
+    const csv=[cols,...evidencia.map(h=>cols.map(k=>h[k]??''))].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='FARO_concentracion_'+rangoInforme().desde+'_'+rangoInforme().hasta+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   $('#infSol').onclick=()=>{$('#infDesde').value='2026-12-18';$('#infHasta').value=REF();aplicar();};
   $('#infAplicar').onclick=aplicar;
