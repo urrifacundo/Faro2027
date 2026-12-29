@@ -1873,7 +1873,7 @@ function vInforme() {
       <label>Desde <input type="date" id="infDesde" value="${rangoInforme().desde}"></label>
       <label>Hasta <input type="date" id="infHasta" value="${rangoInforme().hasta}"></label>
       <button class="btn sec" id="inf7">7 días</button><button class="btn sec" id="inf15">15 días</button>
-      <button class="btn sec" id="infMes">Mes completo</button><button class="btn" id="infAplicar">Aplicar período</button></div>
+      <button class="btn sec" id="infMes">Mes completo</button><button class="btn sec" id="infSol">Desde inicio SOL (18/12)</button><button class="btn" id="infAplicar">Aplicar período</button></div>
       <p class="hint">Referencia: ${esc(descripcionComparacion())}. El Radar mantiene alertas de 7 días. ${esc(SI.cobertura)}. ${SI.hayY?'Referencia disponible.':'No hay referencia interanual completa: no interpretar diferencias como variaciones verificadas.'}</p></div>
       </div><div class="exec-print-area">
       <div class="exec-head"><div class="eyebrow">FARO · OPERATIVO SOL 2026/2027</div><h2>Informe ejecutivo preliminar</h2><p>Período: ${fmtF(SI.a7)} al ${fmtF(SI.R)} · Corte: ${fmtF(SI.R)}</p><p>Ámbito: ${PARTIDOS.length} partidos · Referencia: mismas fechas calendario del año anterior</p></div>
@@ -1900,7 +1900,19 @@ function vInforme() {
     $('#execDelta').textContent=(actual-anterior>0?'+':'')+fmtN(actual-anterior);
     $('#execPct').textContent=anterior?((actual-anterior)/anterior*100).toLocaleString('es-AR',{maximumFractionDigits:1,minimumFractionDigits:1})+' %':'Sin referencia';
   } else { ['execNow','execPrev','execDelta','execPct'].forEach(id=>$('#'+id).textContent='No disponible'); }
-  $('#execPdf').onclick=()=>{document.body.classList.add('faro-exec-print');window.print();setTimeout(()=>document.body.classList.remove('faro-exec-print'),1500);};
+  $('#execPdf').onclick=()=>{
+    const area=$('#v-informe .exec-print-area');
+    if(!area){toast('No se encontró el informe para imprimir.');return;}
+    const win=window.open('','_blank','width=900,height=800');
+    if(!win){toast('Permití ventanas emergentes para generar el PDF.');return;}
+    const style=document.getElementById('faro-report-594').textContent;
+    const clean=area.cloneNode(true);
+    clean.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+    win.document.open();
+    win.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe ejecutivo preliminar - FARO</title><style>body{font-family:Arial,sans-serif;color:#1c3043;margin:0} .exec-print-area{max-width:900px;margin:auto} .hint{color:#607080;font-size:12px} '+style.replaceAll('#v-informe ','')+' @page{size:A4;margin:15mm} @media print{.exec-head{print-color-adjust:exact;-webkit-print-color-adjust:exact}.exec-kpis{grid-template-columns:repeat(4,1fr)!important}.exec-kpi{break-inside:avoid}.exec-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 Arial,sans-serif}.exec-head{padding:16px 22px}.exec-head h2{font-size:21px}.exec-kpi{padding:11px}.exec-kpi strong{font-size:23px}}</style></head><body>'+clean.outerHTML+'</body></html>');
+    win.document.close();win.focus();setTimeout(()=>win.print(),400);
+  };
+  $('#infSol').onclick=()=>{$('#infDesde').value='2026-12-18';$('#infHasta').value=REF();aplicar();};
   $('#infAplicar').onclick=aplicar;
   const rapido=n=>{const hasta=$('#infHasta').value||REF();$('#infDesde').value=addD(hasta,1-n);aplicar();};
   $('#inf7').onclick=()=>rapido(7); $('#inf15').onclick=()=>rapido(15);
