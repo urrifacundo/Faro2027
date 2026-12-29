@@ -1769,33 +1769,46 @@ function lectura() {
   if(!bajas.length&&!suben.length)l.push('No se registran diferencias netas por partido.');
   if(suben.some(x=>x.ref<5))l.push('Los aumentos sobre referencias inferiores a cinco hechos deben interpretarse con especial cautela por el reducido volumen.');
   l.push('','3. SITUACIONES QUE MERECEN REVISIÓN');
-  // Máximo una selección por clase analítica, sin completar cupos artificialmente.
-  const candidatas=alertas().filter(a=>['racha','lugar','suba','firma'].includes(a.tipo));
-  const concentraciones=candidatas.filter(a=>a.tipo==='racha'&&a.n>=3&&a.loc&&Array.isArray(a.hs)&&a.hs.length>=3).sort((a,b)=>(b.n||0)-(a.n||0));
-  const incrementos=candidatas.filter(a=>a.tipo==='suba'&&a.x!=null&&a.lam!=null&&a.diferencia>=3&&a.lam>=3).sort((a,b)=>(b.diferencia||0)-(a.diferencia||0));
-  const otras=candidatas.filter(a=>a.tipo==='lugar'&&a.n>=2&&a.dir&&String(a.dir).trim().length>=5).sort((a,b)=>(b.n||0)-(a.n||0));
-  const elegidas=[concentraciones[0],incrementos[0],otras[0]].filter(Boolean);
-  if(!elegidas.length)l.push('No hay alertas con fundamentos suficientes para este resumen.');
-  elegidas.forEach((a,i)=>{
-    if(a.tipo==='racha'){
-      const fechas=a.hs.map(h=>h.f||h.fc).filter(Boolean).sort();
-      const horasValidas=a.hs.map(h=>String(h.hora||'')).filter(t=>/^([01]\d|2[0-3]):[0-5]\d/.test(t)&&t!=='00:00').sort();
-      const medianoches=a.hs.filter(h=>String(h.hora||'')==='00:00').length;
-      const coords=a.hs.map(h=>ll(h)).filter(Boolean);
-      const ids=a.hs.map(h=>String(h.id||'').trim()).filter(Boolean);
-      const posiblesDuplicados=ids.length-new Set(ids).size;
-      let maxDist=0;for(let j=0;j<coords.length;j++)for(let k=j+1;k<coords.length;k++)maxDist=Math.max(maxDist,km(coords[j],coords[k]));
-      const tipos=Object.entries(a.hs.reduce((m,h)=>(m[h.cat]=(m[h.cat]||0)+1,m),{})).map(([k,n])=>`${k}: ${n}`).join(', ');
-      const horario=horasValidas.length?` Horarios conocidos: ${horasValidas[0]} a ${horasValidas[horasValidas.length-1]} (${horasValidas.length}/${a.n} registros).`: ' Horarios no disponibles o pendientes de verificar.';
-      l.push(`${i+1}. Concentración territorial en ${a.loc} (${nomP(a.p)}): ${a.n} hechos próximos${fechas.length?` entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}`:''}. Composición: ${tipos||'no disponible'}.${horario} ${medianoches?`${medianoches} registros con hora 00:00 pendiente de confirmar como hora original.`:''} Coordenadas válidas: ${coords.length}/${a.n}; distancia máxima entre pares georreferenciados: ${coords.length>=2?`${Math.round(maxDist*1000)} m`:'no calculable'}. ${posiblesDuplicados?`Advertencia: ${posiblesDuplicados} identificadores repetidos dentro del grupo; revisar posibles duplicaciones.`:'Los identificadores del grupo no presentan repeticiones detectadas; esto no descarta duplicados con otros identificadores.'} Fundamento: proximidad espacial y temporal. Pendiente: contrastar ubicaciones, horarios y relatos; no se presume vinculación.`);
-    }else if(a.tipo==='suba'){
-      const z=zonas.find(z=>z.p===a.p);
-      const contraste=z&&z.d<0?` Aunque ${nomP(a.p)} registra ${Math.abs(z.d)} hechos menos en el conjunto del partido, la dependencia o categoría seleccionada presenta un incremento que requiere revisión específica.`:'';
-      l.push(`${i+1}. Variación en ${a.dep||nomP(a.p)} (${a.catl||'total'}): ${a.x} hechos frente a ${Math.round(a.lam)} de referencia; diferencia +${Math.round(a.diferencia)}. Fundamento: incremento absoluto de al menos tres hechos con referencia de al menos tres. Pendiente: comprobar cobertura equivalente y composición; no implica tendencia confirmada.${contraste}`);
-    }else{
-      l.push(`${i+1}. ${a.tipo==='lugar'?'Reiteración de lugar':'Coincidencias descriptivas'}: ${a.n} registros en ${a.dir}, ${a.loc||nomP(a.p)}. Fundamento: coincidencia automática de dirección. Pendiente: comprobar que sean episodios independientes, descartar duplicaciones y revisar circunstancias y relatos.`);
-    }
-  });
+  // V5.9.1: las situaciones se calculan exclusivamente con los registros del intervalo del informe.
+  // P ya está filtrado por fecha de análisis (fc) y categorías seleccionadas.
+  const diaNum = h => Date.parse((h.fc||'')+'T12:00:00Z');
+  const distintos = hs => [...new Map(hs.map(h=>[String(h.id||'').trim()||JSON.stringify(h),h])).values()];
+  const ubicados=P.filter(h=>ll(h)&&Number.isFinite(diaNum(h)));
+  let mejorGrupo=null;
+  for(const h of ubicados){
+    const grupo=distintos(ubicados.filter(x=>x.p===h.p&&Math.abs(diaNum(x)-diaNum(h))<=72*3600000&&km(ll(x),ll(h))<=0.4));
+    if(grupo.length>=3&&(!mejorGrupo||grupo.length>mejorGrupo.length)) mejorGrupo=grupo;
+  }
+  const incrementos=(S.deps||[]).filter(x=>S.hayY&&x.r&&x.r.lam>=3&&x.r.diferencia>=3).sort((a,b)=>b.r.diferencia-a.r.diferencia);
+  const lugares=new Map();
+  for(const h of P){
+    const dir=String(h.dir||h.direccion||'').trim();
+    const loc=String(h.loc||h.localidad||'').trim();
+    if(dir.length<7||!/[0-9]/.test(dir))continue;
+    const key=[h.p,loc,dir].join('|').toUpperCase().replace(/\s+/g,' ');
+    if(!lugares.has(key))lugares.set(key,{dir,loc,p:h.p,hs:[]});
+    lugares.get(key).hs.push(h);
+  }
+  const lugar=[...lugares.values()].map(g=>({...g,hs:distintos(g.hs)})).filter(g=>g.hs.length>=2).sort((a,b)=>b.hs.length-a.hs.length)[0];
+  let num=0;
+  if(mejorGrupo){
+    const hs=mejorGrupo, fechas=hs.map(h=>h.fc).sort(), coords=hs.map(ll).filter(Boolean);
+    let distancia=0;for(let j=0;j<coords.length;j++)for(let k=j+1;k<coords.length;k++)distancia=Math.max(distancia,km(coords[j],coords[k]));
+    const tipos=Object.entries(hs.reduce((m,h)=>(m[h.cat]=(m[h.cat]||0)+1,m),{})).map(([k,v])=>`${k}: ${v}`).join(', ');
+    const horas=hs.map(h=>String(h.hora||'')).filter(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)&&t!=='00:00').sort();
+    const medianoche=hs.filter(h=>String(h.hora||'')==='00:00').length;
+    const loc=hs[0].loc||hs[0].localidad||nomP(hs[0].p);
+    l.push(`${++num}. Concentración territorial en ${loc} (${nomP(hs[0].p)}): ${hs.length} registros distintos por identificador entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}, según fecha utilizada en el análisis. Composición: ${tipos}. Distancia máxima aproximada entre puntos: ${Math.round(distancia*1000)} m. ${horas.length?`Horarios disponibles: ${horas[0]} a ${horas[horas.length-1]} (${horas.length}/${hs.length}).`:'Sin horarios confirmados.'} ${medianoche?`${medianoche} registro(s) con hora 00:00 por verificar.`:''} Fundamento: cercanía espacial y temporal; comprobar fechas originales, coordenadas, relatos y posibles duplicaciones antes de inferir vinculación.`);
+  }
+  if(incrementos.length){
+    const x=incrementos[0], z=zonas.find(z=>z.p===x.p);
+    l.push(`${++num}. Incremento en ${x.d} (${nomP(x.p)}): ${x.r.x} hechos frente a ${x.r.lam} de referencia; diferencia +${x.r.diferencia} dentro del período elegido.${z&&z.d<0?` El partido registra ${Math.abs(z.d)} hechos menos en conjunto.`:''} Pendiente: verificar cobertura comparable y composición de los registros; no implica tendencia confirmada.`);
+  }
+  if(lugar){
+    const fechas=lugar.hs.map(h=>h.fc).sort();
+    l.push(`${++num}. Reiteración de dirección: ${lugar.hs.length} registros con identificadores distintos en ${lugar.dir}, ${lugar.loc||nomP(lugar.p)}, entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}. Pendiente: confirmar que se trata de episodios independientes y revisar los relatos.`);
+  }
+  if(!num)l.push('No se identificaron situaciones automáticas con fundamentos suficientes dentro del período seleccionado.');
   l.push('','4. ALCANCE Y CONCLUSIÓN PRELIMINAR');
   l.push(`La comparación refleja diferencias en los registros disponibles, no demuestra por sí misma cambios en el riesgo ni sus causas. Cobertura: ${S.cobertura}.`);
   if(!S.hayY)l.push('La comparación interanual no está completa: verificar la referencia antes de comunicar conclusiones.');
