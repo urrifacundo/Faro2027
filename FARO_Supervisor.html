@@ -1765,9 +1765,19 @@ function resumenOperadoras(hechos) {
   return { n, total: hechos.length, turista, alquiler, playa, fuego, topMod };
 }
 
+let FARO_CLAVE_CONCENTRACION='';
+const faroClaveConcentracion=hs=>hs.map(h=>String(h.id||'')).sort().join('|');
+const faroRevisionKey=()=> 'FARO_REVISION_CONCENTRACIONES_'+String(typeof DB_NAME!=='undefined'?DB_NAME:'FARO');
+function faroLeerRevision(clave){try{return JSON.parse(localStorage.getItem(faroRevisionKey())||'{}')[clave]||null}catch(e){return null}}
+function faroGuardarRevision(clave,estado,motivo){
+  const datos=JSON.parse(localStorage.getItem(faroRevisionKey())||'{}');
+  datos[clave]={estado,motivo,fecha:new Date().toISOString(),ids:clave.split('|')};
+  localStorage.setItem(faroRevisionKey(),JSON.stringify(datos));
+}
 let FARO_EVIDENCIAS=[];
 function lectura() {
   FARO_EVIDENCIAS=[];
+  FARO_CLAVE_CONCENTRACION='';
   const S=subas(), R=S.R;
   const P=todos().filter(h=>prev(h)&&S.dv.includes(h.fc)&&selCats().includes(h.cat));
   const total=P.length, base=Math.round(S.filas.reduce((n,f)=>n+(f.c.TOTAL?.lam||0),0));
@@ -1827,13 +1837,15 @@ function lectura() {
   let num=0;
   if(mejorGrupo){
     FARO_EVIDENCIAS=mejorGrupo.slice();
+    FARO_CLAVE_CONCENTRACION=faroClaveConcentracion(mejorGrupo);
+    const revisionConcentracion=faroLeerRevision(FARO_CLAVE_CONCENTRACION);
     const hs=mejorGrupo, fechas=hs.map(h=>h.fc).sort(), coords=hs.map(ll).filter(Boolean);
     let distancia=0;for(let j=0;j<coords.length;j++)for(let k=j+1;k<coords.length;k++)distancia=Math.max(distancia,km(coords[j],coords[k]));
     const tipos=Object.entries(hs.reduce((m,h)=>(m[h.cat]=(m[h.cat]||0)+1,m),{})).map(([k,v])=>`${k}: ${v}`).join(', ');
     const horas=hs.map(h=>String(h.hora||'')).filter(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)&&t!=='00:00').sort();
     const medianoche=hs.filter(h=>String(h.hora||'')==='00:00').length;
     const loc=hs[0].loc||hs[0].localidad||nomP(hs[0].p);
-    l.push(`${++num}. Concentración territorial en ${loc} (${nomP(hs[0].p)}): ${hs.length} registros distintos por identificador entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}, según fecha utilizada en el análisis. Composición: ${tipos}. Distancia máxima aproximada entre puntos: ${Math.round(distancia*1000)} m. ${horas.length?`Horarios disponibles: ${horas[0]} a ${horas[horas.length-1]} (${horas.length}/${hs.length}).`:'Sin horarios confirmados.'} ${medianoche?`${medianoche===1?'Un registro':`${medianoche} registros`} con hora 00:00 por verificar.`:''} Fundamento: cercanía espacial y temporal; comprobar fechas originales, coordenadas, relatos y posibles duplicaciones antes de inferir vinculación.`);
+    if(revisionConcentracion?.estado!=='Descartada') l.push(`${++num}. Concentración territorial en ${loc} (${nomP(hs[0].p)}): ${hs.length} registros distintos por identificador entre ${fmtF(fechas[0])} y ${fmtF(fechas[fechas.length-1])}, según fecha utilizada en el análisis. Composición: ${tipos}. Distancia máxima aproximada entre puntos: ${Math.round(distancia*1000)} m. ${horas.length?`Horarios disponibles: ${horas[0]} a ${horas[horas.length-1]} (${horas.length}/${hs.length}).`:'Sin horarios confirmados.'} ${medianoche?`${medianoche===1?'Un registro':`${medianoche} registros`} con hora 00:00 por verificar.`:''} Fundamento: cercanía espacial y temporal; comprobar fechas originales, coordenadas, relatos y posibles duplicaciones antes de inferir vinculación. Estado de supervisión: ${revisionConcentracion?.estado||'Pendiente de revisión'}.`);
   }
   if(incrementos.length){
     const x=incrementos[0], z=zonas.find(z=>z.p===x.p);
@@ -1878,7 +1890,7 @@ function vInforme() {
       <button class="btn sec" id="inf7">7 días</button><button class="btn sec" id="inf15">15 días</button>
       <button class="btn sec" id="infMes">Mes completo</button><button class="btn sec" id="infSol">Desde inicio SOL (18/12)</button><button class="btn" id="infAplicar">Aplicar período</button></div>
       <p class="hint">Referencia: ${esc(descripcionComparacion())}. El Radar mantiene alertas de 7 días. ${esc(SI.cobertura)}. ${SI.hayY?'Referencia disponible.':'No hay referencia interanual completa: no interpretar diferencias como variaciones verificadas.'}</p></div>
-      </div><div class="exec-print-area">
+      </div><div class="noprint" style="margin:10px 0"><div class="exec-actions noprint"><button class="btn" id="copLect">Copiar informe</button><button class="btn" id="execPdf">Guardar PDF / Imprimir</button><span class="hint">Solo se exporta el informe ejecutivo; el interno queda en FARO.</span></div></div><div class="exec-print-area">
       <div class="exec-head"><div class="eyebrow">FARO · OPERATIVO SOL 2026/2027</div><h2>Informe ejecutivo preliminar</h2><p>Período: ${fmtF(SI.a7)} al ${fmtF(SI.R)} · Corte: ${fmtF(SI.R)}</p><p>Ámbito: ${PARTIDOS.length} partidos · Referencia: mismas fechas calendario del año anterior</p></div>
       <div class="exec-kpis"><div class="exec-kpi"><small>Hechos registrados</small><strong><span id="execNow">—</span></strong><em>Período seleccionado</em></div>
       <div class="exec-kpi"><small>Referencia anterior</small><strong id="execPrev">—</strong><em>Mismas fechas del año anterior</em></div>
@@ -1888,7 +1900,7 @@ function vInforme() {
       <div class="noprint" style="margin:14px 0"><button class="btn sec" id="evidMostrar">Ver hechos de la concentración (${FARO_EVIDENCIAS.length})</button> <button class="btn sec" id="evidExportar">Exportar detalle (CSV)</button>
       <div id="evidPanel" hidden style="background:#fff;border:1px solid #ddd;border-radius:12px;padding:15px;margin-top:10px;max-height:600px;overflow:auto"></div></div>
       <p class="hint">Documento preliminar. La presencia de registros no certifica integridad; las situaciones automáticas requieren verificación humana.</p></div>
-      <div class="exec-actions noprint"><button class="btn" id="copLect">Copiar informe</button><button class="btn" id="execPdf">Guardar PDF / Imprimir</button><span class="hint">Solo se exporta el informe ejecutivo; el interno queda en FARO.</span></div><h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja (Radar: 7 días)</h1>
+      <h1 style="margin-top:22px">Informe interno de supervisión</h1><div class="card"><pre id="lectSup" style="white-space:pre-wrap;font:13.5px/1.5 var(--font);margin:0">${esc(LS)}</pre></div><h1 style="margin-top:22px">Informe de una hoja (Radar: 7 días)</h1>
     <div class="noprint filtros"><button class="btn" onclick="window.print()">Imprimir o guardar en PDF</button><span class="hint">Sale en una hoja A4, lista para mandar por WhatsApp.</span></div>
     <div class="ib">USO INTERNO · NO REENVIAR</div><div class="ih"><b>FARO · Radar de la costa</b><br>Datos al ${fmtFL(R)} · del ${fmtF(S.a7)} al ${fmtF(R)} (${S.nd}/7 días con registros) · ${PARTIDOS.map(p => PCORTO[p]).join(' · ')}</div>
     <h2>Semáforo</h2><table class="t sem"><tr><th>Partido</th>${CATS_().map(([, l]) => `<th style="text-align:center">${l}</th>`).join('')}</tr>${S.filas.map(f => `<tr><td><b>${PCORTO[f.p]}</b></td>${CATS_().map(([k]) => celda(f.c[k])).join('')}</tr>`).join('')}</table>
@@ -1919,6 +1931,25 @@ function vInforme() {
   };
   // Evidencia exacta de la concentración usada por el motor narrativo, sin recalcular ni ampliar el grupo.
   const evidencia=FARO_EVIDENCIAS.slice();
+  const claveConcentracion=FARO_CLAVE_CONCENTRACION;
+  const rev=faroLeerRevision(claveConcentracion);
+  const panelRevision=document.createElement('div');
+  panelRevision.className='card noprint';
+  panelRevision.style.margin='12px 0';
+  panelRevision.innerHTML=`<b>Revisión de la concentración (supervisor)</b><p class="hint">La decisión se guarda en este navegador. No modifica las denuncias ni los totales.</p><label>Estado <select id="faroEstado"><option>Pendiente</option><option>Revisada</option><option>Descartada</option></select></label> <label>Fundamento <input id="faroMotivo" style="min-width:300px;max-width:100%" placeholder="Explicá tu decisión"></label> <button class="btn sec" id="faroGuardar">Guardar revisión</button><p class="hint" id="faroRevisionFecha"></p>`;
+  if(evidencia.length){document.querySelector('#evidMostrar').parentElement.after(panelRevision);
+    panelRevision.querySelector('#faroEstado').value=rev?.estado||'Pendiente';
+    panelRevision.querySelector('#faroMotivo').value=rev?.motivo||'';
+    panelRevision.querySelector('#faroRevisionFecha').textContent=rev?.fecha?'Última revisión: '+rev.fecha:'';
+    panelRevision.querySelector('#faroGuardar').onclick=()=>{
+      const estado=panelRevision.querySelector('#faroEstado').value;
+      const motivo=panelRevision.querySelector('#faroMotivo').value.trim();
+      if(estado!=='Pendiente'&&!motivo){toast('Ingresá un fundamento para la decisión.');return;}
+      try{faroGuardarRevision(claveConcentracion,estado,motivo);vInforme();toast('Revisión guardada.');}
+      catch(e){toast('No se pudo guardar la revisión: '+e.message);}
+    };
+  }
+
   const evPanel=$('#evidPanel');
   $('#evidMostrar').onclick=()=>{
     evPanel.hidden=!evPanel.hidden;
